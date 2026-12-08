@@ -49,6 +49,11 @@ namespace DeniaMd.Shell
         private VisualElement _leftBar;
         private VisualElement _rightBar;
         private TextField _search;
+        private Ui.SegmentedControl _modeSwitch;
+
+        private enum AppMode { Read, Edit, Split }
+
+        private AppMode _mode = AppMode.Read;
 
         public AppShell(VisualElement root, ThemeService theme)
         {
@@ -83,8 +88,8 @@ namespace DeniaMd.Shell
         private void BuildTitleBar()
         {
             var bar = Ui.Row("mm-titlebar");
-            bar.style.height = 36;
-            bar.style.minHeight = 36;
+            bar.style.height = 42;
+            bar.style.minHeight = 42;
             bar.style.flexShrink = 0;
             bar.style.paddingLeft = T.SpacingM;
             bar.style.paddingRight = T.SpacingM;
@@ -111,12 +116,30 @@ namespace DeniaMd.Shell
 
             var actions = Ui.Row();
             actions.style.marginLeft = T.SpacingM;
-            var save = Ui.Btn("保存", "mm-btn--ghost mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+S");
-            save.style.marginRight = T.SpacingXs;
+
+            var save = Ui.Btn("保存", "mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+S");
+            save.style.marginRight = T.SpacingS;
             actions.Add(save);
 
+            // 另存为：主色胶囊 + 右上角星星徽标（徽标悬在按钮外侧）
+            var saveAsWrap = new VisualElement();
+            saveAsWrap.style.position = Position.Relative;
+            saveAsWrap.style.flexShrink = 0;
+
             var saveAs = Ui.Btn("另存为", "mm-btn--primary mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+Shift+S");
-            actions.Add(saveAs);
+            saveAsWrap.Add(saveAs);
+
+            var star = new VisualElement();
+            star.AddToClassList("mm-badge-star");
+            star.style.position = Position.Absolute;
+            star.style.right = -4;
+            star.style.top = -4;
+            star.style.width = 16;
+            star.style.height = 16;
+            star.pickingMode = PickingMode.Ignore;
+            saveAsWrap.Add(star);
+
+            actions.Add(saveAsWrap);
 
             bar.Add(actions);
             _root.Add(bar);
@@ -188,20 +211,12 @@ namespace DeniaMd.Shell
 
             bar.Add(Ui.Spacer());
 
-            var modes = Ui.Row();
-            var read = Ui.Pill("阅读", () => { });
-            read.AddToClassList("mm-pill--selected");
-            modes.Add(read);
-
-            foreach (var (label, tip) in new[] { ("编辑", "编辑模式将于 M2 开放"), ("分栏", "分栏模式将于 M2 开放") })
-            {
-                var pill = Ui.Pill(label, () => Notify(tip));
-                pill.style.opacity = 0.45f;
-                pill.style.marginLeft = 6;
-                modes.Add(pill);
-            }
-
-            bar.Add(modes);
+            _modeSwitch = new Ui.SegmentedControl();
+            _modeSwitch.AddSegment("阅读");
+            _modeSwitch.AddSegment("编辑");
+            _modeSwitch.AddSegment("分栏");
+            _modeSwitch.SelectionChanged += OnModeChanged;
+            bar.Add(_modeSwitch);
             _root.Add(bar);
         }
 
@@ -217,6 +232,21 @@ namespace DeniaMd.Shell
         }
 
         // ==================== 格式工具栏 ====================
+
+        private void OnModeChanged(int index)
+        {
+            _mode = index switch
+            {
+                1 => AppMode.Edit,
+                2 => AppMode.Split,
+                _ => AppMode.Read,
+            };
+
+            if (_mode != AppMode.Read)
+                Notify(_mode == AppMode.Edit ? "编辑模式将于 M2 开放" : "分栏模式将于 M2 开放");
+
+            RenderDocument();
+        }
 
         private void BuildToolbar()
         {
@@ -511,6 +541,15 @@ namespace DeniaMd.Shell
                 return;
             }
 
+            if (_mode != AppMode.Read)
+            {
+                ShowModePlaceholder();
+                RebuildOutline();
+                UpdateStatus();
+                UpdateProgress();
+                return;
+            }
+
             // 首个 H1 渲染成主视觉封套，正文里跳过避免重复
             var renderer = new MarkdownRenderer(T, new MarkdownRenderOptions { SkipFirstHeading = true });
             _rendered = renderer.Render(_currentText);
@@ -601,6 +640,29 @@ namespace DeniaMd.Shell
 
             hero.Add(texts);
             return hero;
+        }
+
+        private void ShowModePlaceholder()
+        {
+            var wrap = Ui.Column();
+            wrap.style.flexGrow = 1;
+            wrap.style.alignItems = Align.Center;
+            wrap.style.justifyContent = Justify.Center;
+            wrap.style.paddingTop = 120;
+
+            var title = Ui.Text(_mode == AppMode.Edit ? "编辑模式" : "分栏模式", "mm-text--title");
+            title.style.marginBottom = T.SpacingS;
+            wrap.Add(title);
+
+            var hint = Ui.Text("将于 M2 开放：编辑态、格式工具栏、保存与撤销重做", "mm-text--muted");
+            hint.style.unityTextAlign = TextAnchor.MiddleCenter;
+            wrap.Add(hint);
+
+            var back = Ui.Btn("返回阅读", "mm-btn--small", () => _modeSwitch?.Select(0));
+            back.style.marginTop = T.SpacingL;
+            wrap.Add(back);
+
+            _content.Add(wrap);
         }
 
         private void ShowEmptyState()

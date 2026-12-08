@@ -127,6 +127,98 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>
+        /// 分段控件：一个胶囊轨道里放若干选项，选中块的背景会「滑」过去。
+        /// 选中块是独立的绝对定位元素，不参与排版，所以滑动只是改 left/width。
+        /// </summary>
+        public sealed class SegmentedControl : VisualElement
+        {
+            private readonly List<Button> _items = new List<Button>();
+            private readonly VisualElement _indicator;
+            private int _selected = -1;
+            private IVisualElementScheduledItem _animation;
+
+            public event Action<int> SelectionChanged;
+
+            public SegmentedControl()
+            {
+                AddToClassList("mm-segment");
+                style.flexDirection = FlexDirection.Row;
+                style.position = Position.Relative;
+                style.flexShrink = 0;
+
+                _indicator = new VisualElement();
+                _indicator.AddToClassList("mm-segment__indicator");
+                _indicator.style.position = Position.Absolute;
+                _indicator.pickingMode = PickingMode.Ignore;
+                Add(_indicator);
+
+                // 首次布局完成后再摆指示块（此时才拿得到子项的真实位置）
+                RegisterCallback<GeometryChangedEvent>(_ => PlaceIndicator(_selected, false));
+            }
+
+            public int SelectedIndex => _selected;
+
+            public void AddSegment(string text)
+            {
+                var index = _items.Count;
+                var button = new Button(() => Select(index)) { text = text, focusable = false };
+                button.AddToClassList("mm-segment__item");
+                Add(button);
+                _items.Add(button);
+
+                if (index == 0) _selected = 0;
+            }
+
+            public void Select(int index, bool animate = true)
+            {
+                if (index < 0 || index >= _items.Count) return;
+
+                var changed = index != _selected;
+                _selected = index;
+
+                for (var i = 0; i < _items.Count; i++)
+                    _items[i].EnableInClassList("mm-segment__item--selected", i == index);
+
+                PlaceIndicator(index, animate);
+                if (changed) SelectionChanged?.Invoke(index);
+            }
+
+            private void PlaceIndicator(int index, bool animate)
+            {
+                if (index < 0 || index >= _items.Count) return;
+
+                var target = _items[index];
+                var toLeft = target.layout.x;
+                var toWidth = target.layout.width;
+                if (toWidth <= 0) return;
+
+                if (!animate || _indicator.layout.width <= 0)
+                {
+                    _indicator.style.left = toLeft;
+                    _indicator.style.width = toWidth;
+                    return;
+                }
+
+                var fromLeft = _indicator.layout.x;
+                var fromWidth = _indicator.layout.width;
+
+                _animation?.Pause();
+
+                var start = Time.realtimeSinceStartup;
+                const float duration = 0.18f;
+
+                _animation = schedule.Execute(() =>
+                {
+                    var t = Mathf.Clamp01((Time.realtimeSinceStartup - start) / duration);
+                    var eased = t * t * (3f - 2f * t);   // smoothstep
+                    _indicator.style.left = Mathf.Lerp(fromLeft, toLeft, eased);
+                    _indicator.style.width = Mathf.Lerp(fromWidth, toWidth, eased);
+                    if (t >= 1f) _animation.Pause();
+                }).Every(16);
+            }
+        }
+
+        /// <summary>
         /// 简易下拉菜单。UI Toolkit 没有运行期菜单控件，
         /// 这里用绝对定位的浮层实现：点外部或选中条目即关闭。
         /// </summary>

@@ -57,6 +57,11 @@ namespace DeniaMd.Theme
             if (e.ClassListContains("mm-hero__subtitle-text"))
                 ApplyFont(e, t.BodyFont, t.BodySize - 1, t.HeroSubtitleColor);
             if (e.ClassListContains("mm-progress__knob")) ApplyProgressKnob(e, t);
+            if (e.ClassListContains("mm-badge-star")) ApplyBadgeStar(e, t);
+            if (e.ClassListContains("mm-segment")) ApplySegment(e, t);
+            if (e.ClassListContains("mm-segment__indicator")) ApplySegmentIndicator(e, t);
+            if (e.ClassListContains("mm-segment__item")) ApplySegmentItem(e, t);
+            if (e.ClassListContains("mm-segment__item--selected")) ApplySegmentItemSelected(e, t);
             if (e.ClassListContains("mm-menubar")) ApplyBar(e, t, true);
             if (e.ClassListContains("mm-toolbar")) ApplyBar(e, t, true);
             if (e.ClassListContains("mm-statusbar")) ApplyBar(e, t, false);
@@ -182,6 +187,56 @@ namespace DeniaMd.Theme
             e.style.overflow = Overflow.Hidden;
         }
 
+        private static void ApplySegment(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.SurfaceLight;
+            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.22f));
+            SetRadius(e, t.RadiusPill);
+            e.style.paddingLeft = 3;
+            e.style.paddingRight = 3;
+            e.style.paddingTop = 3;
+            e.style.paddingBottom = 3;
+        }
+
+        private static void ApplySegmentIndicator(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.Accent;
+            SetRadius(e, t.RadiusPill);
+            e.style.top = 3;
+            e.style.bottom = 3;
+        }
+
+        private static void ApplySegmentItem(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = Color.clear;
+            SetBorder(e, 0f, Color.clear);
+            SetRadius(e, t.RadiusPill);
+            ApplyFont(e, t.BodyFont, t.BodySize - 1, t.InkDark);
+            e.style.unityTextAlign = TextAnchor.MiddleCenter;
+            e.style.paddingLeft = t.SpacingL;
+            e.style.paddingRight = t.SpacingL;
+            e.style.paddingTop = 3;
+            e.style.paddingBottom = 3;
+            e.style.marginLeft = 0;
+            e.style.marginRight = 0;
+        }
+
+        private static void ApplySegmentItemSelected(VisualElement e, SkinTokens t)
+        {
+            ApplyFont(e, t.BodyFont, t.BodySize - 1, t.SurfaceLight);
+            e.style.unityFontStyleAndWeight = FontStyle.Bold;
+        }
+
+        private static void ApplyBadgeStar(VisualElement e, SkinTokens t)
+        {
+            var texture = Resources.Load<Texture2D>("UI/star");
+            if (texture == null) return;
+
+            e.style.backgroundImage = new StyleBackground(Background.FromTexture2D(texture));
+            e.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
+            e.style.unityBackgroundImageTintColor = t.BadgeColor;
+        }
+
         private static void ApplyProgressKnob(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.Accent;
@@ -224,7 +279,7 @@ namespace DeniaMd.Theme
         private static void ApplyButtonPrimary(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.Accent;
-            SetBorder(e, t.StrokeAccent, t.InkDark);
+            SetBorder(e, 0f, Color.clear);
             ApplyFont(e, t.BodyFont, t.BodySize, t.SurfaceLight);
 
             InteractionStates.Attach(e, t, t.Accent, ColorUtil.Lighten(t.Accent, -0.06f), t.SurfaceLight);
