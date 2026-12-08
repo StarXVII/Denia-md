@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "id": "ink-night",
+    "name": "夜墨",
+    "author": "DeniaMd",
+    "license": "MIT",
+    "version": "1.0.0",
+    "preview": ""
+  },
+  "palette": {
+    "bgMain": "#23201D",
+    "bgCover": "#3A342E",
+    "accent": "#E8735A",
+    "surfaceLight": "#2E2A26",
+    "inkDark": "#F0E6DA",
+    "envTint": "#8FB8A8",
+    "error": "#E06A4E",
+    "scrim": "rgba(0,0,0,0.5)"
+  },
+  "typography": {
+    "displayFont": "NotoSansSC-Bold",
+    "bodyFont": "NotoSansSC-Regular",
+    "h1": 30,
+    "h2": 24,
+    "h3": 20,
+    "h4": 17,
+    "body": 15,
+    "caption": 12,
+    "code": 13,
+    "lineHeight": 1.75
+  },
+  "metrics": {
+    "radius": { "xs": 6, "input": 12, "card": 16, "button": 18, "modal": 24, "pill": 999 },
+    "stroke": { "hair": 1, "icon": 1.5, "accent": 1.5 },
+    "offset": { "x": 2, "y": 2 },
+    "spacing": { "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24 }
+  },
+  "sprites": { "coverFrame": "", "companion": "", "emptyState": "", "appIcon": "" },
+  "audio": { "click": "", "page": "", "finish": "" }
+}

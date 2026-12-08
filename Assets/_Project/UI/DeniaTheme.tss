@@ -1,5 +1,12 @@
-/* Denia-md 运行时主题样式表
+@import url("unity-theme://default");
+
+/*
+ * Denia-md 运行时主题样式表
  *
- * 这里只放全局默认规则，具体视觉由皮肤令牌系统（SkinManifest）在运行时注入。
- * 禁止在本文件写死颜色，见 CONTRIBUTING.md 硬性规则 1。
+ * 第一行的 @import 是必须的：它引入 Unity 内置的默认控件样式
+ * （Button / TextField / ScrollView / Foldout 的布局与最小尺寸）。
+ * 去掉它，所有内置控件会失去默认样式，界面会塌成一团。
+ *
+ * 这里只放全局默认规则；具体视觉由皮肤令牌系统（SkinManifest）在运行时
+ * 通过 SkinBinder 注入。禁止在本文件写死颜色，见 CONTRIBUTING.md 硬性规则 1。
  */

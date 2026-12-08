@@ -91,7 +91,10 @@ namespace DeniaMd.EditorTools
 
         private static void WriteThemeFile()
         {
+            // 第一行 @import 不能省：它提供 Button / TextField / ScrollView / Foldout
+            // 等内置控件的默认样式，缺了整个界面会失去布局基础。
             const string content =
+                "@import url(\"unity-theme://default\");\n\n" +
                 "/* Denia-md 运行时主题样式表\n" +
                 " *\n" +
                 " * 这里只放全局默认规则，具体视觉由皮肤令牌系统（SkinManifest）在运行时注入。\n" +

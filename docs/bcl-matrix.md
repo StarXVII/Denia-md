@@ -1,6 +1,6 @@
 # BCL 可用性矩阵（自动生成）
 
-> 由 `DeniaMd.EditorTools.BclProbe` 于 2026-12-08 11:13:48 自动生成，请勿手工编辑。
+> 由 `DeniaMd.EditorTools.BclProbe` 于 2026-12-08 11:32:30 自动生成，请勿手工编辑。
 > 运行环境：Unity 6000.3.28f1 / WindowsEditor / Windows 11  (10.0.26100)
 
 | 能力 | 用途 | 必需 | 结果 | 细节 |

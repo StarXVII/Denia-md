@@ -6,7 +6,9 @@
         "UnityEditor.TestRunner",
         "DeniaMd.Core",
         "DeniaMd.Platform",
-        "DeniaMd.Markdown"
+        "DeniaMd.Markdown",
+        "DeniaMd.Theme",
+        "DeniaMd.Document"
     ],
     "includePlatforms": [
         "Editor"

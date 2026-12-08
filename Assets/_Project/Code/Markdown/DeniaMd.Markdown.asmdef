@@ -2,7 +2,8 @@
     "name": "DeniaMd.Markdown",
     "rootNamespace": "DeniaMd.Markdown",
     "references": [
-        "DeniaMd.Core"
+        "DeniaMd.Core",
+        "DeniaMd.Theme"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

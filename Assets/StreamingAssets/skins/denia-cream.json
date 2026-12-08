@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "id": "denia-cream",
+    "name": "奶油纸张",
+    "author": "DeniaMd",
+    "license": "MIT",
+    "version": "1.0.0",
+    "preview": ""
+  },
+  "palette": {
+    "bgMain": "#F3E9DC",
+    "bgCover": "#D9C3B0",
+    "accent": "#E86A5C",
+    "surfaceLight": "#FFFBF5",
+    "inkDark": "#2B2622",
+    "envTint": "#8FB8A8",
+    "error": "#C84B31",
+    "scrim": "rgba(25,25,24,0.35)"
+  },
+  "typography": {
+    "displayFont": "NotoSansSC-Bold",
+    "bodyFont": "NotoSansSC-Regular",
+    "h1": 30,
+    "h2": 24,
+    "h3": 20,
+    "h4": 17,
+    "body": 15,
+    "caption": 12,
+    "code": 13,
+    "lineHeight": 1.75
+  },
+  "metrics": {
+    "radius": { "xs": 6, "input": 12, "card": 16, "button": 18, "modal": 24, "pill": 999 },
+    "stroke": { "hair": 1, "icon": 1.5, "accent": 1.5 },
+    "offset": { "x": 2, "y": 2 },
+    "spacing": { "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24 }
+  },
+  "sprites": {
+    "coverFrame": "",
+    "companion": "",
+    "emptyState": "",
+    "appIcon": ""
+  },
+  "audio": { "click": "", "page": "", "finish": "" }
+}
