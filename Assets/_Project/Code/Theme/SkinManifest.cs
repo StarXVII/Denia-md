@@ -122,6 +122,7 @@ namespace DeniaMd.Theme
         public int button = 18; // 按钮
         public int modal = 24;  // 弹窗/封套
         public int pill = 999;  // 胶囊
+        public int segment = 14; // 分段控件：圆角矩形，不能取 pill（会变成椭圆）
     }
 
     /// <summary>规范第三章手绘轮廓线：1px 结构线 / 1.5px 图标与强调线。</summary>

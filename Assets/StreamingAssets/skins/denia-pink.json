@@ -31,7 +31,7 @@
     "lineHeight": 1.75
   },
   "metrics": {
-    "radius": { "xs": 6, "input": 12, "card": 16, "button": 18, "modal": 18, "pill": 999 },
+    "radius": { "xs": 6, "input": 12, "card": 16, "button": 18, "modal": 18, "pill": 999, "segment": 14 },
     "stroke": { "hair": 1, "icon": 1.5, "accent": 1.5 },
     "offset": { "x": 2, "y": 2 },
     "spacing": { "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24 }

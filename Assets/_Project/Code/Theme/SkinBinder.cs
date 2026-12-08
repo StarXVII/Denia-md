@@ -191,17 +191,20 @@ namespace DeniaMd.Theme
         {
             e.style.backgroundColor = t.SurfaceLight;
             SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.22f));
-            SetRadius(e, t.RadiusPill);
+            SetRadius(e, t.RadiusSegment);
             e.style.paddingLeft = 3;
             e.style.paddingRight = 3;
             e.style.paddingTop = 3;
             e.style.paddingBottom = 3;
+            e.style.height = 36;
+            e.style.minHeight = 36;
         }
 
         private static void ApplySegmentIndicator(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.Accent;
-            SetRadius(e, t.RadiusPill);
+            // 内嵌圆角要比外框小一圈，否则转角处会露白边
+            SetRadius(e, Mathf.Max(4, t.RadiusSegment - 3));
             e.style.top = 3;
             e.style.bottom = 3;
         }
@@ -211,19 +214,19 @@ namespace DeniaMd.Theme
             e.style.backgroundColor = Color.clear;
             SetBorder(e, 0f, Color.clear);
             SetRadius(e, t.RadiusPill);
-            ApplyFont(e, t.BodyFont, t.BodySize - 1, t.InkDark);
+            ApplyFont(e, t.BodyFont, t.BodySize, t.InkDark);
             e.style.unityTextAlign = TextAnchor.MiddleCenter;
-            e.style.paddingLeft = t.SpacingL;
-            e.style.paddingRight = t.SpacingL;
-            e.style.paddingTop = 3;
-            e.style.paddingBottom = 3;
+            e.style.paddingLeft = t.SpacingXl - 4;
+            e.style.paddingRight = t.SpacingXl - 4;
+            e.style.paddingTop = 0;
+            e.style.paddingBottom = 0;
             e.style.marginLeft = 0;
             e.style.marginRight = 0;
         }
 
         private static void ApplySegmentItemSelected(VisualElement e, SkinTokens t)
         {
-            ApplyFont(e, t.BodyFont, t.BodySize - 1, t.SurfaceLight);
+            ApplyFont(e, t.BodyFont, t.BodySize, t.SurfaceLight);
             e.style.unityFontStyleAndWeight = FontStyle.Bold;
         }
 

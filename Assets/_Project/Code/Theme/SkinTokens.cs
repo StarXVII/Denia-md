@@ -37,6 +37,7 @@ namespace DeniaMd.Theme
         public int RadiusButton { get; private set; }
         public int RadiusModal { get; private set; }
         public int RadiusPill { get; private set; }
+        public int RadiusSegment { get; private set; }
         public float StrokeHair { get; private set; }
         public float StrokeIcon { get; private set; }
         public float StrokeAccent { get; private set; }
@@ -135,6 +136,7 @@ namespace DeniaMd.Theme
                 RadiusButton = m.radius?.button ?? 18,
                 RadiusModal = m.radius?.modal ?? 24,
                 RadiusPill = m.radius?.pill ?? 999,
+                RadiusSegment = m.radius?.segment ?? 14,
 
                 StrokeHair = m.stroke?.hair ?? 1f,
                 StrokeIcon = m.stroke?.icon ?? 1.5f,
