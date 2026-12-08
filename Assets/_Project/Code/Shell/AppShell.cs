@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using DeniaMd.Core;
 using DeniaMd.Document;
+using DeniaMd.EditorUI;
 using DeniaMd.Markdown;
 using DeniaMd.Theme;
 using UnityEngine;
@@ -37,7 +38,6 @@ namespace DeniaMd.Shell
         private readonly List<string> _recent = new List<string>();
 
         // ---- 引用 ----
-        private ScrollView _scroll;
         private VisualElement _content;
         private VisualElement _outlineHost;
         private VisualElement _fileListHost;
@@ -51,6 +51,12 @@ namespace DeniaMd.Shell
         private TextField _search;
         private Ui.SegmentedControl _modeSwitch;
 
+        private readonly EditorModel _model = new EditorModel();
+        private MarkdownEditor _editor;
+        private VisualElement _editorPane;
+        private ScrollView _previewScroll;
+        private VisualElement _centerHost;
+
         private enum AppMode { Read, Edit, Split }
 
         private AppMode _mode = AppMode.Read;
@@ -62,6 +68,9 @@ namespace DeniaMd.Shell
         }
 
         public string CurrentPath => _currentPath;
+
+        /// <summary>0=阅读 1=编辑 2=分栏。调试参数与外部调用用。</summary>
+        public void SetMode(int index) => _modeSwitch?.Select(index);
 
         public void Build()
         {
@@ -78,6 +87,9 @@ namespace DeniaMd.Shell
             BuildStatusBar();
 
             SkinBinder.Bind(_root, T);
+
+            RegisterShortcuts();
+            UpdateTitle();
 
             _theme.Changed += OnThemeChanged;
             _root.schedule.Execute(() => _theme.CheckForChanges()).Every(1000);
@@ -242,10 +254,14 @@ namespace DeniaMd.Shell
                 _ => AppMode.Read,
             };
 
-            if (_mode != AppMode.Read)
-                Notify(_mode == AppMode.Edit ? "编辑模式将于 M2 开放" : "分栏模式将于 M2 开放");
-
+            ApplyModeLayout();
             RenderDocument();
+
+            if (_mode != AppMode.Read)
+            {
+                _editor?.Focus();
+                _editor?.SetCursor(Math.Min(_model.Cursor, _model.Text.Length));
+            }
         }
 
         private void BuildToolbar()
@@ -257,17 +273,17 @@ namespace DeniaMd.Shell
             bar.style.paddingLeft = T.SpacingL;
             bar.style.paddingRight = T.SpacingL;
 
-            void Group(params (string glyph, string tip)[] items)
+            void Group(params (string glyph, string tip, MarkdownFormat fmt)[] items)
             {
-                foreach (var (glyph, tip) in items)
+                foreach (var (glyph, tip, fmt) in items)
                 {
-                    var b = new Button(() => Notify("编辑功能将于 M2 开放")) { text = glyph, focusable = false };
+                    var captured = fmt;
+                    var b = new Button(() => ApplyFormat(captured)) { text = glyph, focusable = false };
                     b.AddToClassList("mm-toolbtn");
                     b.style.width = 30;
                     b.style.height = 30;
                     b.style.marginRight = 4;
-                    b.tooltip = tip + "（M2 开放）";
-                    b.style.opacity = 0.85f;
+                    b.tooltip = tip;
                     bar.Add(b);
                 }
 
@@ -280,12 +296,40 @@ namespace DeniaMd.Shell
                 bar.Add(sep);
             }
 
-            Group(("B", "加粗"), ("I", "斜体"), ("==", "高亮"), ("S", "删除线"), ("<>", "行内代码"));
-            Group(("H1", "标题"), ("•", "无序列表"), ("1.", "有序列表"), ("“", "引用"));
-            Group(("链", "插入链接"), ("图", "插入图片"), ("表", "插入表格"), ("—", "分割线"));
+            Group(("B", "加粗", MarkdownFormat.Bold),
+                  ("I", "斜体", MarkdownFormat.Italic),
+                  ("==", "高亮", MarkdownFormat.Highlight),
+                  ("S", "删除线", MarkdownFormat.Strike),
+                  ("<>", "行内代码", MarkdownFormat.InlineCode));
+
+            Group(("H1", "一级标题", MarkdownFormat.Heading1),
+                  ("H2", "二级标题", MarkdownFormat.Heading2),
+                  ("•", "无序列表", MarkdownFormat.BulletList),
+                  ("1.", "有序列表", MarkdownFormat.OrderedList),
+                  ("“", "引用", MarkdownFormat.Quote));
+
+            Group(("链", "插入链接", MarkdownFormat.Link),
+                  ("图", "插入图片", MarkdownFormat.Image),
+                  ("表", "插入表格", MarkdownFormat.Table),
+                  ("—", "分割线", MarkdownFormat.Divider));
 
             bar.Add(Ui.Spacer());
             _root.Add(bar);
+        }
+
+        /// <summary>应用格式：自动切到编辑模式并聚焦，避免「点了没反应」。</summary>
+        private void ApplyFormat(MarkdownFormat format)
+        {
+            if (_mode == AppMode.Read)
+            {
+                _modeSwitch?.Select(1);
+                _mode = AppMode.Edit;
+                ApplyModeLayout();
+                RenderDocument();
+            }
+
+            _editor.Focus();
+            _editor.ApplyFormat(format);
         }
 
         // ==================== 主体 ====================
@@ -398,20 +442,73 @@ namespace DeniaMd.Shell
             center.style.flexShrink = 1;
             center.style.minWidth = 0;
 
-            _scroll = new ScrollView(ScrollViewMode.Vertical);
-            _scroll.AddToClassList("mm-scroll");
-            _scroll.style.flexGrow = 1;
+            _centerHost = Ui.Column();
+            _centerHost.style.flexGrow = 1;
+            _centerHost.style.minHeight = 0;
+            center.Add(_centerHost);
+
+            // 阅读预览
+            _previewScroll = new ScrollView(ScrollViewMode.Vertical);
+            _previewScroll.AddToClassList("mm-scroll");
+            _previewScroll.style.flexGrow = 1;
+            _previewScroll.verticalScroller.valueChanged += _ => UpdateProgress();
 
             _content = Ui.Column();
             _content.style.flexGrow = 1;
             _content.style.paddingLeft = T.SpacingXl;
             _content.style.paddingRight = T.SpacingXl;
-            _scroll.Add(_content);
+            _previewScroll.Add(_content);
 
-            _scroll.verticalScroller.valueChanged += _ => UpdateProgress();
+            // 编辑器（只创建一次，切换模式时搬来搬去，避免丢失光标与撤销栈）
+            _editorPane = Ui.Column();
+            _editorPane.style.flexGrow = 1;
+            _editorPane.style.minWidth = 0;
 
-            center.Add(_scroll);
+            _editor = new MarkdownEditor();
+            _editor.TextChanged += OnEditorTextChanged;
+            _editorPane.Add(_editor);
+
+            ApplyModeLayout();
             return center;
+        }
+
+        /// <summary>按当前模式重排中间区域。</summary>
+        private void ApplyModeLayout()
+        {
+            if (_centerHost == null) return;
+
+            _centerHost.Clear();
+            _editorPane.style.width = StyleKeyword.Auto;
+            _editorPane.style.borderRightWidth = 0;
+
+            switch (_mode)
+            {
+                case AppMode.Edit:
+                    _centerHost.Add(_editorPane);
+                    break;
+
+                case AppMode.Split:
+                {
+                    var row = Ui.Row();
+                    row.style.flexGrow = 1;
+                    row.style.alignItems = Align.Stretch;
+                    row.style.minHeight = 0;
+
+                    _editorPane.style.width = Length.Percent(50);
+                    _editorPane.style.borderRightWidth = T.StrokeHair;
+                    _editorPane.style.borderRightColor = ColorUtil.WithAlpha(T.InkDark, 0.16f);
+                    _previewScroll.style.flexGrow = 1;
+
+                    row.Add(_editorPane);
+                    row.Add(_previewScroll);
+                    _centerHost.Add(row);
+                    break;
+                }
+
+                default:
+                    _centerHost.Add(_previewScroll);
+                    break;
+            }
         }
 
         private VisualElement BuildRightSidebar()
@@ -509,6 +606,10 @@ namespace DeniaMd.Shell
                 _currentEncoding = encoding;
                 _currentPath = path;
 
+                _model.Load(path, _currentText, encoding);
+                _editor.Text = _currentText;
+                _editor.SetCursor(0);
+
                 if (_windowTitle != null)
                     _windowTitle.text = Path.GetFileName(path) + " — " + AppInfo.DisplayName;
 
@@ -530,7 +631,7 @@ namespace DeniaMd.Shell
         private void RenderDocument()
         {
             _content.Clear();
-            _scroll.scrollOffset = Vector2.zero;
+            _previewScroll.scrollOffset = Vector2.zero;
 
             if (string.IsNullOrEmpty(_currentPath))
             {
@@ -541,12 +642,11 @@ namespace DeniaMd.Shell
                 return;
             }
 
-            if (_mode != AppMode.Read)
+            if (_mode == AppMode.Edit)
             {
-                ShowModePlaceholder();
+                // 纯编辑模式不渲染预览，省开销；切回阅读/分栏时会重新渲染
                 RebuildOutline();
                 UpdateStatus();
-                UpdateProgress();
                 return;
             }
 
@@ -640,6 +740,103 @@ namespace DeniaMd.Shell
 
             hero.Add(texts);
             return hero;
+        }
+
+        private IVisualElementScheduledItem _previewDebounce;
+
+        private void OnEditorTextChanged(string text)
+        {
+            _model.SetText(text);
+            _currentText = text;
+            UpdateTitle();
+            UpdateStatus();
+
+            // 分栏模式下延迟重渲染，避免每敲一个字就整篇重排
+            if (_mode != AppMode.Split) return;
+
+            _previewDebounce?.Pause();
+            _previewDebounce = _root.schedule.Execute(() =>
+            {
+                _rendered = null;
+                RenderDocument();
+            });
+            _previewDebounce.ExecuteLater(180);
+        }
+
+        private void UpdateTitle()
+        {
+            if (_windowTitle == null) return;
+
+            var name = string.IsNullOrEmpty(_currentPath) ? AppInfo.DisplayName : Path.GetFileName(_currentPath);
+            var mark = _model.IsDirty ? " •" : string.Empty;
+            _windowTitle.text = name + mark + " — " + AppInfo.DisplayName;
+        }
+
+        private void Save()
+        {
+            if (string.IsNullOrEmpty(_currentPath))
+            {
+                Notify("没有可保存的文件");
+                return;
+            }
+
+            try
+            {
+                TextFileReader.WriteAllText(_currentPath, _model.Text, _model.Encoding);
+                _model.MarkSaved();
+                UpdateTitle();
+                UpdateStatus();
+                Notify("已保存 " + Path.GetFileName(_currentPath));
+            }
+            catch (Exception e)
+            {
+                SecureLog.Error("[Shell] 保存失败: " + _currentPath, e);
+                Notify("保存失败：" + e.Message);
+            }
+        }
+
+        private void Undo()
+        {
+            if (_model.Undo())
+            {
+                _editor.Text = _model.Text;
+                _editor.SetCursor(_model.Cursor);
+                UpdateTitle();
+            }
+        }
+
+        private void Redo()
+        {
+            if (_model.Redo())
+            {
+                _editor.Text = _model.Text;
+                _editor.SetCursor(_model.Cursor);
+                UpdateTitle();
+            }
+        }
+
+        private void RegisterShortcuts()
+        {
+            _root.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (!evt.ctrlKey && !evt.commandKey) return;
+
+                switch (evt.keyCode)
+                {
+                    case KeyCode.S:
+                        Save();
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.Z:
+                        if (evt.shiftKey) Redo(); else Undo();
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.Y:
+                        Redo();
+                        evt.StopPropagation();
+                        break;
+                }
+            }, TrickleDown.TrickleDown);
         }
 
         private void ShowModePlaceholder()
@@ -738,7 +935,7 @@ namespace DeniaMd.Shell
         {
             if (_rendered == null) return;
             if (!_rendered.Anchors.TryGetValue(anchorId, out var element)) return;
-            _scroll.ScrollTo(element);
+            _previewScroll.ScrollTo(element);
         }
 
         // ==================== 左栏列表 ====================
@@ -856,19 +1053,22 @@ namespace DeniaMd.Shell
                 return;
             }
 
-            var chars = _rendered?.CharCount ?? 0;
+            var chars = _mode == AppMode.Read
+                ? (_rendered?.CharCount ?? 0)
+                : MarkdownRenderer.CountChars(_model.Text);
             var lines = string.IsNullOrEmpty(_currentText) ? 0 : _currentText.Count(c => c == '\n') + 1;
             var enc = _currentEncoding?.WebName?.ToUpperInvariant() ?? "UTF-8";
             var headings = _rendered?.HeadingCount ?? 0;
 
-            _statusInfo.text = $"{Path.GetFileName(_currentPath)} · {chars:N0} 字 · {lines:N0} 行 · {headings} 个标题 · {enc}";
+            var dirty = _model.IsDirty ? " · 未保存" : string.Empty;
+            _statusInfo.text = $"{Path.GetFileName(_currentPath)} · {chars:N0} 字 · {lines:N0} 行 · {headings} 个标题 · {enc}{dirty}";
         }
 
         private void UpdateProgress()
         {
-            if (_scroll?.verticalScroller == null || _progress == null) return;
+            if (_previewScroll?.verticalScroller == null || _progress == null) return;
 
-            var scroller = _scroll.verticalScroller;
+            var scroller = _previewScroll.verticalScroller;
             var ratio = scroller.highValue <= 0.001f ? 1f : Mathf.Clamp01((float)(scroller.value / scroller.highValue));
 
             Ui.SetProgress(_progress, ratio);

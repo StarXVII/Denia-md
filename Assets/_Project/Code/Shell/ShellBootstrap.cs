@@ -48,6 +48,7 @@ namespace DeniaMd.Shell
                 var path = ResolveStartupDocument();
                 if (!string.IsNullOrEmpty(path)) shell.OpenDocument(path);
 
+                ApplyStartupMode(shell);
                 HandleScreenshotArgument(root);
                 HandleDumpArgument(root);
 
@@ -139,6 +140,32 @@ namespace DeniaMd.Shell
             }).ExecuteLater(1800);
 
             root.schedule.Execute(Application.Quit).ExecuteLater(2800);
+        }
+
+        /// <summary>调试用：<c>-denia-mode read|edit|split</c> 启动时直接进指定模式。</summary>
+        private static void ApplyStartupMode(AppShell shell)
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                for (var i = 0; i < args.Length - 1; i++)
+                {
+                    if (!string.Equals(args[i], "-denia-mode", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    var mode = args[i + 1].ToLowerInvariant();
+                    shell.SetMode(mode switch
+                    {
+                        "edit" => 1,
+                        "split" => 2,
+                        _ => 0,
+                    });
+                    return;
+                }
+            }
+            catch
+            {
+                // 参数异常保持默认阅读模式
+            }
         }
 
         /// <summary>启动皮肤：<c>-denia-skin &lt;id&gt;</c> 优先，否则用默认皮肤。</summary>

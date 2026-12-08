@@ -58,6 +58,7 @@ namespace DeniaMd.Theme
                 ApplyFont(e, t.BodyFont, t.BodySize - 1, t.HeroSubtitleColor);
             if (e.ClassListContains("mm-progress__knob")) ApplyProgressKnob(e, t);
             if (e.ClassListContains("mm-badge-star")) ApplyBadgeStar(e, t);
+            if (e.ClassListContains("mm-editor")) ApplyEditor(e, t);
             if (e.ClassListContains("mm-segment")) ApplySegment(e, t);
             if (e.ClassListContains("mm-segment__indicator")) ApplySegmentIndicator(e, t);
             if (e.ClassListContains("mm-segment__item")) ApplySegmentItem(e, t);
@@ -228,6 +229,38 @@ namespace DeniaMd.Theme
         {
             ApplyFont(e, t.BodyFont, t.BodySize, t.SurfaceLight);
             e.style.unityFontStyleAndWeight = FontStyle.Bold;
+        }
+
+        private static void ApplyEditor(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.BgMain;
+            SetBorder(e, 0f, Color.clear);
+            // 内置主题的输入框边框是九宫格贴图，只清 border 宽度去不掉
+            e.style.backgroundImage = StyleKeyword.None;
+            ApplyFont(e, t.BodyFont, t.BodySize, t.InkDark);
+
+            if (e is not TextField field) return;
+
+            field.style.paddingLeft = t.SpacingXl;
+            field.style.paddingRight = t.SpacingL;
+            field.style.paddingTop = t.SpacingL;
+            field.style.marginLeft = 0;
+            field.style.marginRight = 0;
+
+            var input = field.Q(className: "unity-text-field__input");
+            if (input == null) return;
+
+            input.style.backgroundColor = Color.clear;
+            input.style.backgroundImage = StyleKeyword.None;
+            input.style.color = t.InkDark;
+            input.style.whiteSpace = WhiteSpace.Normal;
+            input.style.borderTopWidth = 0;
+            input.style.borderBottomWidth = 0;
+            input.style.borderLeftWidth = 0;
+            input.style.borderRightWidth = 0;
+            input.style.paddingLeft = 0;
+            input.style.paddingRight = 0;
+            if (t.BodyFont != null) input.style.unityFontDefinition = FontDefinition.FromFont(t.BodyFont);
         }
 
         private static void ApplyBadgeStar(VisualElement e, SkinTokens t)

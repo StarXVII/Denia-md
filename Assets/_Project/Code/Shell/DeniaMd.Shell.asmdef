@@ -6,7 +6,8 @@
         "DeniaMd.Platform",
         "DeniaMd.Theme",
         "DeniaMd.Markdown",
-        "DeniaMd.Document"
+        "DeniaMd.Document",
+        "DeniaMd.EditorUI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
