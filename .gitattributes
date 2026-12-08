@@ -1,0 +1,51 @@
+# 默认：文本文件统一 LF，避免 Windows 提交 / Linux 检出时的换行污染
+* text=auto eol=lf
+
+# ===== Unity YAML：用 Unity 官方合并工具，减少场景/预制体冲突 =====
+# 需要先在 .git/config 配置：
+#   [merge "unityyamlmerge"]
+#       name = Unity SmartMerge
+#       driver = "<Unity安装路径>/Editor/Data/Tools/UnityYAMLMerge" merge -h -p --force %O %A %B %A
+*.unity      merge=unityyamlmerge eol=lf
+*.prefab     merge=unityyamlmerge eol=lf
+*.asset      merge=unityyamlmerge eol=lf
+*.mat        merge=unityyamlmerge eol=lf
+*.anim       merge=unityyamlmerge eol=lf
+*.controller merge=unityyamlmerge eol=lf
+*.overrideController merge=unityyamlmerge eol=lf
+
+# ===== 二进制资源：不做换行转换、不做文本 diff =====
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.psd   binary
+*.tga   binary
+*.exr   binary
+*.ttf   binary
+*.otf   binary
+*.wav   binary
+*.mp3   binary
+*.ogg   binary
+*.dll   binary
+*.so    binary
+*.dylib binary
+*.bundle binary
+
+# ===== 文本类：显式 LF =====
+*.cs     text eol=lf diff=csharp
+*.uss    text eol=lf
+*.uxml   text eol=lf
+*.json   text eol=lf
+*.md     text eol=lf
+*.sh     text eol=lf
+*.ps1    text eol=crlf
+*.bat    text eol=crlf
+*.cmd    text eol=crlf
+
+# ===== Unity .meta 必须是文本，且统一 LF =====
+*.meta text eol=lf
+
+# ===== 语言统计（GitHub 语言识别）=====
+*.unity linguist-language=YAML
+*.prefab linguist-language=YAML
+*.asset linguist-language=YAML

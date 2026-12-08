@@ -1,0 +1,80 @@
+# ===== Unity =====
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Unity3D generated meta files
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Unity3D generated file on crash reports
+sysinfo.txt
+
+# Crash reports
+crashlytics-build.properties
+
+# Unity 自动生成的 IDE 工程文件（由 Unity 重新生成）
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# ===== IDE / 编辑器 =====
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+.consulo/
+
+# ===== 构建产物 =====
+/[Ee]xported[Oo]bj/
+*.apk
+*.aab
+*.unitypackage
+*.unitypackage.meta
+*.app
+
+# ===== 操作系统 =====
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ===== 本项目：密钥与本地隐私文件（D8 = 纯 BYOK，零 Key 入库）=====
+# 任何人都不应该把 Key 提交进仓库；以下规则是最后一道保险
+*.key
+*.pem
+.env
+.env.*
+secrets.json
+appsettings.*.local.json
+/[Ss]ecrets/
+/private/
+/scratch/
+*.moeskin.bak
+/local-notes.md
+
+# 用户文档样本若含隐私内容，放这里（不入库）
+/[Ss]amples/private/
