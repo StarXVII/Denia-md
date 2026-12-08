@@ -1,0 +1,17 @@
+{
+    "name": "DeniaMd.Security",
+    "rootNamespace": "DeniaMd.Security",
+    "references": [
+        "DeniaMd.Core",
+        "DeniaMd.Platform"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

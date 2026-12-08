@@ -1,0 +1,17 @@
+{
+    "name": "DeniaMd.Play",
+    "rootNamespace": "DeniaMd.Play",
+    "references": [
+        "DeniaMd.Core",
+        "DeniaMd.Theme"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

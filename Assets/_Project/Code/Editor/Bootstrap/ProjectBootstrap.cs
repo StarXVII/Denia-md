@@ -24,6 +24,7 @@ namespace DeniaMd.EditorTools
 
         // 规范 --color-bg-main 的初始值（奶油纸张皮肤），仅作为 M0 的占位底色，
         // M1 皮肤系统上线后由 SkinManifest 接管，此处不是硬编码设计色。
+        // color-lint:ignore 场景清屏色，与皮肤令牌无关
         private static readonly Color32 PlaceholderBg = new Color32(0xF3, 0xE9, 0xDC, 0xFF);
 
         public static void Run()

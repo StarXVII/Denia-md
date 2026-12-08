@@ -1,0 +1,17 @@
+{
+    "name": "DeniaMd.EditorUI",
+    "rootNamespace": "DeniaMd.EditorUI",
+    "references": [
+        "DeniaMd.Core",
+        "DeniaMd.Document"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

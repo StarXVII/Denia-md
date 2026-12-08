@@ -1,0 +1,28 @@
+{
+    "name": "DeniaMd.Editor",
+    "rootNamespace": "DeniaMd.EditorTools",
+    "references": [
+        "DeniaMd.Core",
+        "DeniaMd.Platform",
+        "DeniaMd.Markdown",
+        "DeniaMd.Document",
+        "DeniaMd.Theme",
+        "DeniaMd.Shell",
+        "DeniaMd.EditorUI",
+        "DeniaMd.Play",
+        "DeniaMd.Settings",
+        "DeniaMd.Security",
+        "DeniaMd.AI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,19 @@
+{
+    "name": "DeniaMd.Settings",
+    "rootNamespace": "DeniaMd.Settings",
+    "references": [
+        "DeniaMd.Core",
+        "DeniaMd.Platform",
+        "DeniaMd.Theme",
+        "DeniaMd.Security"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

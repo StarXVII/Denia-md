@@ -1,0 +1,154 @@
+name: CI
+
+# 需要配置的仓库 Secret：
+#   UNITY_LICENSE  —— Unity 许可证文件内容（Personal 版同样需要）
+#   UNITY_EMAIL / UNITY_PASSWORD —— 仅在使用激活方式时需要
+# 获取方式见 https://game.ci/docs/github/activation
+#
+# 注意：本项目是开源项目，贡献者需自备 Unity 许可证。CI 只跑在维护者的仓库上。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- 快速检查：不需要 Unity 许可证 ----------
+  lint:
+    name: 密钥扫描 / 仓库卫生
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 扫描硬编码密钥（含历史提交）
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 检查是否误提交了 Library / IDE 生成物
+        run: |
+          set -e
+          bad=0
+          for p in Library Temp Logs UserSettings obj Build; do
+            if [ -d "$p" ]; then echo "::error::不应提交目录 $p"; bad=1; fi
+          done
+          if git ls-files | grep -qE '\.(csproj|sln|slnx)$'; then
+            echo "::error::不应提交 IDE 工程文件"; bad=1
+          fi
+          exit $bad
+
+      - name: 检查换行符一致性
+        run: |
+          if git ls-files -z | xargs -0 grep -lI $'\r' --include='*.cs' --include='*.uss' --include='*.uxml' --include='*.json' 2>/dev/null | grep -q .; then
+            echo "::error::发现 CRLF 行尾，请统一为 LF（见 .gitattributes）"
+            exit 1
+          fi
+          echo "行尾检查通过"
+
+  # ---------- Unity：测试 + 三端构建 ----------
+  test:
+    name: EditMode 测试
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-
+
+      - name: 运行测试
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          testMode: EditMode
+          artifactsPath: test-results
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: test-results
+
+  color-lint:
+    name: 硬编码色值审计
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-
+      - name: 运行 ColorLint
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          targetPlatform: StandaloneLinux64
+          customParameters: -executeMethod DeniaMd.EditorTools.ColorLint.Run
+
+  build:
+    name: 构建 ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    needs: test
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: StandaloneWindows64
+            os: ubuntu-latest
+            artifact: windows
+          - target: StandaloneLinux64
+            os: ubuntu-latest
+            artifact: linux
+          - target: StandaloneOSX
+            os: macos-latest
+            artifact: macos
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ matrix.target }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-${{ matrix.target }}-
+
+      - name: 构建
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          targetPlatform: ${{ matrix.target }}
+          allowDirtyBuild: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Denia-md-${{ matrix.artifact }}
+          path: build

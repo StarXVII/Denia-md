@@ -1,0 +1,17 @@
+{
+    "name": "DeniaMd.Theme",
+    "rootNamespace": "DeniaMd.Theme",
+    "references": [
+        "DeniaMd.Core",
+        "DeniaMd.Platform"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
