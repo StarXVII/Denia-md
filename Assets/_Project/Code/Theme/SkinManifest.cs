@@ -209,7 +209,5 @@ namespace DeniaMd.Theme
         public string appName = "Denia-md";
         public string version = "V4.0";
 
-        /// <summary>主按钮右上角星星徽标的颜色。</summary>
-        public string badgeColor = "#FFC93C";
     }
 }

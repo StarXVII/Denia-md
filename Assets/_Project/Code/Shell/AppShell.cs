@@ -88,8 +88,8 @@ namespace DeniaMd.Shell
         private void BuildTitleBar()
         {
             var bar = Ui.Row("mm-titlebar");
-            bar.style.height = 42;
-            bar.style.minHeight = 42;
+            bar.style.height = 46;
+            bar.style.minHeight = 46;
             bar.style.flexShrink = 0;
             bar.style.paddingLeft = T.SpacingM;
             bar.style.paddingRight = T.SpacingM;
@@ -132,10 +132,10 @@ namespace DeniaMd.Shell
             var star = new VisualElement();
             star.AddToClassList("mm-badge-star");
             star.style.position = Position.Absolute;
-            star.style.right = -4;
-            star.style.top = -4;
-            star.style.width = 16;
-            star.style.height = 16;
+            star.style.right = -5;
+            star.style.top = -3;
+            star.style.width = 18;
+            star.style.height = 18;
             star.pickingMode = PickingMode.Ignore;
             saveAsWrap.Add(star);
 

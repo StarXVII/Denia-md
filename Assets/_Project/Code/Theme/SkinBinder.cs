@@ -237,7 +237,7 @@ namespace DeniaMd.Theme
 
             e.style.backgroundImage = new StyleBackground(Background.FromTexture2D(texture));
             e.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
-            e.style.unityBackgroundImageTintColor = t.BadgeColor;
+            // 星星是带描边的插画资源（金色填充 + 深梅色描边），不再染色
         }
 
         private static void ApplyProgressKnob(VisualElement e, SkinTokens t)
@@ -282,7 +282,7 @@ namespace DeniaMd.Theme
         private static void ApplyButtonPrimary(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.Accent;
-            SetBorder(e, 0f, Color.clear);
+            SetBorder(e, t.StrokeAccent, t.InkDark);
             ApplyFont(e, t.BodyFont, t.BodySize, t.SurfaceLight);
 
             InteractionStates.Attach(e, t, t.Accent, ColorUtil.Lighten(t.Accent, -0.06f), t.SurfaceLight);

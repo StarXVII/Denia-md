@@ -64,7 +64,6 @@ namespace DeniaMd.Theme
         public Texture2D Sticker { get; private set; }
         public string AppName { get; private set; }
         public string VersionLabel { get; private set; }
-        public Color BadgeColor { get; private set; }
 
         public SkinMeta Meta { get; private set; }
 
@@ -112,7 +111,6 @@ namespace DeniaMd.Theme
                 Sticker = textures?.Resolve(decor.sticker),
                 AppName = string.IsNullOrEmpty(decor.appName) ? "Denia-md" : decor.appName,
                 VersionLabel = decor.version ?? string.Empty,
-                BadgeColor = Resolve(decor.badgeColor, nameof(decor.badgeColor), "#FFC93C"),
 
                 BgMain = Resolve(p.bgMain, nameof(p.bgMain), fallback.bgMain),
                 BgCover = Resolve(p.bgCover, nameof(p.bgCover), fallback.bgCover),
