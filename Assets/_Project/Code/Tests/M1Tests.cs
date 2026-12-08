@@ -134,6 +134,24 @@ namespace DeniaMd.Tests
         }
 
         [Test]
+        public void 所有内置皮肤都通过校验()
+        {
+            var dir = Path.Combine(Application.streamingAssetsPath, "skins");
+            if (!Directory.Exists(dir)) Assert.Ignore("找不到 StreamingAssets/skins");
+
+            var files = Directory.GetFiles(dir, "*.json");
+            Assert.Greater(files.Length, 0, "至少应有一套内置皮肤");
+
+            foreach (var file in files)
+            {
+                var manifest = SkinManifest.FromJson(File.ReadAllText(file));
+                var issues = SkinValidator.Validate(manifest);
+                Assert.IsFalse(SkinValidator.HasError(issues),
+                    Path.GetFileName(file) + " 未通过校验：\n" + SkinValidator.Format(issues));
+            }
+        }
+
+        [Test]
         public void 校验器对默认皮肤通过()
         {
             var issues = SkinValidator.Validate(SkinManifest.CreateDefault());
@@ -227,12 +245,16 @@ namespace DeniaMd.Tests
         [Test]
         public void 列表渲染出标记与内容()
         {
+            // 列表项是「单 Label + <indent> 悬挂缩进」，标记在文本内部而不是独立元素，
+            // 这样换行后能与文字对齐，且整段可选中复制
             var result = NewRenderer().Render("- 第一项\n- 第二项\n\n1. 有序一\n");
 
-            var markers = result.Root.Query<Label>(className: "mm-md-li__marker").ToList();
-            Assert.AreEqual(3, markers.Count);
-            Assert.AreEqual("•", markers[0].text);
-            Assert.AreEqual("1.", markers[2].text);
+            var items = result.Root.Query<Label>(className: "mm-md-li").ToList();
+            Assert.AreEqual(3, items.Count);
+
+            StringAssert.Contains("<indent=", items[0].text);
+            StringAssert.Contains("•", items[0].text);
+            StringAssert.Contains("1.", items[2].text);
         }
 
         [Test]

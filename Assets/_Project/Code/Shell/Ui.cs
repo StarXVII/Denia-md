@@ -103,8 +103,19 @@ namespace DeniaMd.Shell
             fill.AddToClassList("mm-progress__fill");
             fill.style.width = Length.Percent(0);
             fill.style.height = Length.Percent(100);
-            track.Add(fill);
+            fill.style.flexDirection = FlexDirection.Row;
 
+            // 菱形手柄：旋转 45° 的小方块，挂在进度末端
+            var knob = new VisualElement { name = "progress-knob" };
+            knob.AddToClassList("mm-progress__knob");
+            knob.style.position = Position.Absolute;
+            knob.style.right = -4;
+            knob.style.top = Length.Percent(50);
+            knob.style.marginTop = -4.5f;
+            knob.style.rotate = new Rotate(new Angle(45f));
+            fill.Add(knob);
+
+            track.Add(fill);
             return track;
         }
 

@@ -13,14 +13,17 @@ using UnityEngine.UIElements;
 namespace DeniaMd.Shell
 {
     /// <summary>
-    /// 应用外壳：菜单栏 / 格式工具栏 / 左侧栏 / 正文 / 章节栏 / 状态栏。
+    /// 应用外壳：标题栏 / 菜单栏 / 格式工具栏 / 左侧栏 / 正文（含主视觉封套）/ 章节栏 / 状态栏。
     /// <para>
-    /// 布局全部用 C# 构建而不是 UXML，原因很实际：M1 阶段布局每天都在变，
-    /// 代码里改一行比改 UXML + 重新导入快得多；等布局稳定（M2 末）再迁 UXML 更划算。
+    /// 布局用 C# 构建而非 UXML：改一行比改 UXML + 重新导入快；等稳定后再迁。
+    /// 所有颜色与贴图来自皮肤令牌，这里只负责结构与语义 class。
     /// </para>
     /// </summary>
     public sealed class AppShell
     {
+        private const int LeftBarWidth = 214;
+        private const int RightBarWidth = 198;
+
         private readonly VisualElement _root;
         private readonly ThemeService _theme;
 
@@ -41,6 +44,7 @@ namespace DeniaMd.Shell
         private VisualElement _recentHost;
         private Label _statusInfo;
         private Label _statusPercent;
+        private Label _windowTitle;
         private VisualElement _progress;
         private VisualElement _leftBar;
         private VisualElement _rightBar;
@@ -62,6 +66,7 @@ namespace DeniaMd.Shell
             _root.style.flexGrow = 1;
             _root.style.height = Length.Percent(100);
 
+            BuildTitleBar();
             BuildMenuBar();
             BuildToolbar();
             BuildBody();
@@ -70,12 +75,77 @@ namespace DeniaMd.Shell
             SkinBinder.Bind(_root, T);
 
             _theme.Changed += OnThemeChanged;
+            _root.schedule.Execute(() => _theme.CheckForChanges()).Every(1000);
+        }
 
-            // 皮肤热重载：每秒看一次 mtime，不用后台线程
-            _root.schedule.Execute(() =>
+        // ==================== 标题栏 ====================
+
+        private void BuildTitleBar()
+        {
+            var bar = Ui.Row("mm-titlebar");
+            bar.style.height = 36;
+            bar.style.minHeight = 36;
+            bar.style.flexShrink = 0;
+            bar.style.paddingLeft = T.SpacingM;
+            bar.style.paddingRight = T.SpacingM;
+
+            bar.Add(BuildTrafficLights());
+
+            var center = Ui.Row();
+            center.style.flexGrow = 1;
+            center.style.justifyContent = Justify.Center;
+
+            if (T.Avatar != null)
             {
-                if (_theme.CheckForChanges()) { }
-            }).Every(1000);
+                var mini = new VisualElement();
+                mini.AddToClassList("mm-avatar");
+                mini.style.width = 16;
+                mini.style.height = 16;
+                mini.style.marginRight = 6;
+                center.Add(mini);
+            }
+
+            _windowTitle = Ui.Text(AppInfo.DisplayName, "mm-titlebar__title");
+            center.Add(_windowTitle);
+            bar.Add(center);
+
+            var actions = Ui.Row();
+            actions.style.marginLeft = T.SpacingM;
+            var save = Ui.Btn("保存", "mm-btn--ghost mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+S");
+            save.style.marginRight = T.SpacingXs;
+            actions.Add(save);
+
+            var saveAs = Ui.Btn("另存为", "mm-btn--primary mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+Shift+S");
+            actions.Add(saveAs);
+
+            bar.Add(actions);
+            _root.Add(bar);
+        }
+
+        private VisualElement BuildTrafficLights()
+        {
+            var dots = Ui.Row();
+            dots.style.marginRight = T.SpacingM;
+
+            // 系统窗口按钮的语义色，不随皮肤变化（换了就不像窗口控件了）
+            var colors = new[] { "#FF5F57", "#FEBC2E", "#28C840" };
+
+            foreach (var hex in colors)
+            {
+                var dot = new VisualElement();
+                dot.style.width = 11;
+                dot.style.height = 11;
+                dot.style.borderTopLeftRadius = 999;
+                dot.style.borderTopRightRadius = 999;
+                dot.style.borderBottomLeftRadius = 999;
+                dot.style.borderBottomRightRadius = 999;
+                dot.style.marginRight = 7;
+                // color-lint:ignore 系统语义色，不属于设计令牌
+                dot.style.backgroundColor = ColorUtil.Parse(hex, Color.gray);
+                dots.Add(dot);
+            }
+
+            return dots;
         }
 
         // ==================== 菜单栏 ====================
@@ -83,53 +153,59 @@ namespace DeniaMd.Shell
         private void BuildMenuBar()
         {
             var bar = Ui.Row("mm-menubar");
-            bar.style.height = 44;
-            bar.style.minHeight = 44;
+            bar.style.height = 34;
+            bar.style.minHeight = 34;
             bar.style.flexShrink = 0;
             bar.style.paddingLeft = T.SpacingL;
             bar.style.paddingRight = T.SpacingL;
-            bar.name = "menubar";
 
-            bar.Add(MenuButton(bar, "文件", new (string, Action)[]
+            bar.Add(MenuButton("文件", new (string, Action)[]
             {
-                ("打开…", () => Notify("文件选择器尚未接入（任务 T0-09 插件位），可直接点击左侧文档列表")),
+                ("打开…", () => Notify("文件选择器尚未接入，可直接点击左侧文档列表")),
                 ("保存", () => Notify("编辑功能将于 M2 开放")),
                 ("另存为…", () => Notify("编辑功能将于 M2 开放")),
                 ("重新载入", () => { if (!string.IsNullOrEmpty(_currentPath)) OpenDocument(_currentPath); }),
                 ("退出", Quit),
             }));
 
-            bar.Add(MenuButton(bar, "编辑", new (string, Action)[]
+            bar.Add(MenuButton("编辑", new (string, Action)[]
             {
                 ("撤销", () => Notify("编辑功能将于 M2 开放")),
                 ("查找", () => Notify("编辑功能将于 M2 开放")),
             }));
 
-            bar.Add(MenuButton(bar, "视图", new (string, Action)[]
+            bar.Add(MenuButton("视图", new (string, Action)[]
             {
                 ("切换左栏", () => ToggleBar(_leftBar)),
                 ("切换右栏", () => ToggleBar(_rightBar)),
                 ("切换皮肤（下一套）", CycleSkin),
             }));
 
-            bar.Add(MenuButton(bar, "帮助", new (string, Action)[]
+            bar.Add(MenuButton("帮助", new (string, Action)[]
             {
                 ("关于 Denia-md", () => Notify($"{AppInfo.ProductName} {AppInfo.Version} · 皮肤：{T.Meta?.name}")),
             }));
 
             bar.Add(Ui.Spacer());
 
-            var saveBtn = Ui.Btn("保存", "mm-btn--secondary mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+S");
-            bar.Add(saveBtn);
+            var modes = Ui.Row();
+            var read = Ui.Pill("阅读", () => { });
+            read.AddToClassList("mm-pill--selected");
+            modes.Add(read);
 
-            var saveAsBtn = Ui.Btn("另存为", "mm-btn--primary mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+Shift+S");
-            saveAsBtn.style.marginLeft = T.SpacingS;
-            bar.Add(saveAsBtn);
+            foreach (var (label, tip) in new[] { ("编辑", "编辑模式将于 M2 开放"), ("分栏", "分栏模式将于 M2 开放") })
+            {
+                var pill = Ui.Pill(label, () => Notify(tip));
+                pill.style.opacity = 0.45f;
+                pill.style.marginLeft = 6;
+                modes.Add(pill);
+            }
 
+            bar.Add(modes);
             _root.Add(bar);
         }
 
-        private Button MenuButton(VisualElement bar, string text, (string label, Action action)[] items)
+        private Button MenuButton(string text, (string label, Action action)[] items)
         {
             Button button = null;
             button = new Button(() => Ui.ShowMenu(_root, button, items)) { text = text };
@@ -145,48 +221,44 @@ namespace DeniaMd.Shell
         private void BuildToolbar()
         {
             var bar = Ui.Row("mm-toolbar");
-            bar.style.height = 46;
-            bar.style.minHeight = 46;
+            bar.style.height = 40;
+            bar.style.minHeight = 40;
             bar.style.flexShrink = 0;
             bar.style.paddingLeft = T.SpacingL;
             bar.style.paddingRight = T.SpacingL;
 
-            void AddGroup(params (string glyph, string tip)[] items)
+            void Group(params (string glyph, string tip)[] items)
             {
                 foreach (var (glyph, tip) in items)
                 {
-                    var b = Ui.IconBtn(glyph, tip + "（M2 开放）", () => Notify("编辑功能将于 M2 开放"));
-                    b.style.opacity = 0.45f;
+                    var b = new Button(() => Notify("编辑功能将于 M2 开放")) { text = glyph, focusable = false };
+                    b.AddToClassList("mm-toolbtn");
+                    b.style.width = 30;
+                    b.style.height = 30;
+                    b.style.marginRight = 4;
+                    b.tooltip = tip + "（M2 开放）";
+                    b.style.opacity = 0.85f;
                     bar.Add(b);
                 }
-                bar.Add(Ui.Divider(true));
+
+                var sep = new VisualElement();
+                sep.style.width = 1;
+                sep.style.height = 16;
+                sep.style.marginLeft = 6;
+                sep.style.marginRight = 10;
+                sep.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.12f);
+                bar.Add(sep);
             }
 
-            AddGroup(("B", "加粗"), ("I", "斜体"), ("==", "高亮"), ("S", "删除线"), ("<>", "行内代码"));
-            AddGroup(("H1", "标题"), ("•", "无序列表"), ("1.", "有序列表"), ("“", "引用"));
-            AddGroup(("链", "插入链接"), ("图", "插入图片"), ("表", "插入表格"), ("—", "分割线"));
+            Group(("B", "加粗"), ("I", "斜体"), ("==", "高亮"), ("S", "删除线"), ("<>", "行内代码"));
+            Group(("H1", "标题"), ("•", "无序列表"), ("1.", "有序列表"), ("“", "引用"));
+            Group(("链", "插入链接"), ("图", "插入图片"), ("表", "插入表格"), ("—", "分割线"));
 
             bar.Add(Ui.Spacer());
-
-            var modeGroup = Ui.Row();
-            var readPill = Ui.Pill("阅读", () => { });
-            readPill.AddToClassList("mm-pill--selected");
-            var editPill = Ui.Pill("编辑", () => Notify("编辑模式将于 M2 开放"));
-            editPill.style.opacity = 0.45f;
-            var splitPill = Ui.Pill("分栏", () => Notify("分栏模式将于 M2 开放"));
-            splitPill.style.opacity = 0.45f;
-
-            modeGroup.Add(readPill);
-            editPill.style.marginLeft = 6;
-            modeGroup.Add(editPill);
-            splitPill.style.marginLeft = 6;
-            modeGroup.Add(splitPill);
-
-            bar.Add(modeGroup);
             _root.Add(bar);
         }
 
-        // ==================== 主体三栏 ====================
+        // ==================== 主体 ====================
 
         private void BuildBody()
         {
@@ -197,9 +269,7 @@ namespace DeniaMd.Shell
 
             _leftBar = BuildLeftSidebar();
             body.Add(_leftBar);
-
             body.Add(BuildCenter());
-
             _rightBar = BuildRightSidebar();
             body.Add(_rightBar);
 
@@ -209,11 +279,14 @@ namespace DeniaMd.Shell
         private VisualElement BuildLeftSidebar()
         {
             var side = Ui.Column("mm-sidebar", "mm-sidebar--left");
-            side.style.width = 268;
+            side.style.width = LeftBarWidth;
+            side.style.minWidth = LeftBarWidth;
+            side.style.flexShrink = 0;
             side.style.paddingLeft = T.SpacingM;
             side.style.paddingRight = T.SpacingM;
             side.style.paddingTop = T.SpacingM;
-            side.style.flexShrink = 0;
+
+            side.Add(SidebarOverlay());
 
             _search = new TextField { label = "搜索文档" };
             _search.AddToClassList("mm-input");
@@ -242,7 +315,50 @@ namespace DeniaMd.Shell
             side.Add(favFold);
 
             side.Add(Ui.Spacer());
+            side.Add(BuildProfile());
             return side;
+        }
+
+        /// <summary>侧栏底图上的蒙版，铺满且不拦截点击。</summary>
+        private static VisualElement SidebarOverlay()
+        {
+            var overlay = new VisualElement();
+            overlay.AddToClassList("mm-sidebar__overlay");
+            overlay.style.position = Position.Absolute;
+            overlay.style.left = 0;
+            overlay.style.top = 0;
+            overlay.style.right = 0;
+            overlay.style.bottom = 0;
+            overlay.pickingMode = PickingMode.Ignore;
+            return overlay;
+        }
+
+        private VisualElement BuildProfile()
+        {
+            var row = Ui.Row();
+            row.style.paddingTop = T.SpacingS;
+            row.style.paddingBottom = T.SpacingM;
+
+            var avatar = new VisualElement();
+            avatar.AddToClassList("mm-avatar");
+            avatar.style.width = 34;
+            avatar.style.height = 34;
+            avatar.style.flexShrink = 0;
+            avatar.style.marginRight = T.SpacingS;
+            row.Add(avatar);
+
+            var texts = Ui.Column();
+            var name = Ui.Text(T.AppName, "mm-text");
+            name.style.unityFontStyleAndWeight = FontStyle.Bold;
+            name.style.fontSize = T.BodySize - 1;
+            texts.Add(name);
+
+            var version = Ui.Text(T.VersionLabel, "mm-text--caption");
+            version.style.fontSize = T.Caption - 1;
+            texts.Add(version);
+
+            row.Add(texts);
+            return row;
         }
 
         private VisualElement BuildCenter()
@@ -258,6 +374,8 @@ namespace DeniaMd.Shell
 
             _content = Ui.Column();
             _content.style.flexGrow = 1;
+            _content.style.paddingLeft = T.SpacingXl;
+            _content.style.paddingRight = T.SpacingXl;
             _scroll.Add(_content);
 
             _scroll.verticalScroller.valueChanged += _ => UpdateProgress();
@@ -269,11 +387,14 @@ namespace DeniaMd.Shell
         private VisualElement BuildRightSidebar()
         {
             var side = Ui.Column("mm-sidebar", "mm-sidebar--right");
-            side.style.width = 248;
+            side.style.width = RightBarWidth;
+            side.style.minWidth = RightBarWidth;
+            side.style.flexShrink = 0;
             side.style.paddingLeft = T.SpacingM;
             side.style.paddingRight = T.SpacingM;
             side.style.paddingTop = T.SpacingM;
-            side.style.flexShrink = 0;
+
+            side.Add(SidebarOverlay());
 
             var outlineFold = new Foldout { text = "章节导航", value = true };
             outlineFold.AddToClassList("mm-foldout");
@@ -288,34 +409,57 @@ namespace DeniaMd.Shell
             outlineFold.Add(scroll);
 
             side.Add(outlineFold);
+            side.Add(Ui.Spacer());
+            side.Add(BuildSticker());
             return side;
+        }
+
+        private VisualElement BuildSticker()
+        {
+            var wrap = Ui.Column();
+            wrap.style.alignItems = Align.Center;
+            wrap.style.paddingBottom = T.SpacingS;
+
+            if (T.Sticker != null)
+            {
+                var sticker = new VisualElement();
+                sticker.AddToClassList("mm-sticker");
+                sticker.style.width = 92;
+                sticker.style.height = 120;
+                wrap.Add(sticker);
+            }
+
+            var caption = Ui.Text("Denia " + T.VersionLabel, "mm-text--caption");
+            caption.style.marginTop = 2;
+            caption.style.fontSize = T.Caption - 1;
+            wrap.Add(caption);
+
+            return wrap;
         }
 
         private void BuildStatusBar()
         {
             var bar = Ui.Row("mm-statusbar");
-            bar.style.height = 30;
-            bar.style.minHeight = 30;
+            bar.style.height = 26;
+            bar.style.minHeight = 26;
             bar.style.flexShrink = 0;
             bar.style.paddingLeft = T.SpacingL;
             bar.style.paddingRight = T.SpacingL;
 
             _statusInfo = Ui.Text("就绪", "mm-text--caption");
             bar.Add(_statusInfo);
-
             bar.Add(Ui.Spacer());
 
             _statusPercent = Ui.Text("0%", "mm-text--caption");
-            _statusPercent.style.minWidth = 38;
+            _statusPercent.style.minWidth = 34;
             _statusPercent.style.unityTextAlign = TextAnchor.MiddleRight;
+            _statusPercent.style.marginLeft = T.SpacingS;
 
             _progress = Ui.ProgressBar();
-            _progress.style.width = 140;
-            _progress.style.marginRight = T.SpacingS;
+            _progress.style.width = 150;
 
             bar.Add(_progress);
             bar.Add(_statusPercent);
-
             _root.Add(bar);
         }
 
@@ -334,6 +478,9 @@ namespace DeniaMd.Shell
                 _currentText = TextFileReader.ReadAllText(path, out var encoding);
                 _currentEncoding = encoding;
                 _currentPath = path;
+
+                if (_windowTitle != null)
+                    _windowTitle.text = Path.GetFileName(path) + " — " + AppInfo.DisplayName;
 
                 PushRecent(path);
                 RebuildFileList();
@@ -364,17 +511,96 @@ namespace DeniaMd.Shell
                 return;
             }
 
-            var renderer = new MarkdownRenderer(T);
+            // 首个 H1 渲染成主视觉封套，正文里跳过避免重复
+            var renderer = new MarkdownRenderer(T, new MarkdownRenderOptions { SkipFirstHeading = true });
             _rendered = renderer.Render(_currentText);
 
+            if (!string.IsNullOrEmpty(_rendered.Title))
+                _content.Add(BuildHero(_rendered.Title, _rendered.Subtitle));
+
+            _rendered.Root.style.flexShrink = 0;
             _content.Add(_rendered.Root);
-            SkinBinder.Bind(_rendered.Root, T);   // 渲染发生在初始绑定之后，必须补绑
+
+            // 封套与正文都是渲染时新建的，初始绑定没覆盖到，这里统一补绑
+            SkinBinder.Bind(_content, T);
 
             RebuildOutline();
             UpdateStatus();
 
-            // 渲染完成后内容高度才确定，下一帧再算进度
             _root.schedule.Execute(UpdateProgress).ExecuteLater(16);
+        }
+
+        /// <summary>
+        /// 主视觉封套：圆角方形，底图为皮肤 hero，右侧压标题与副标题。
+        /// 对应 UI 规范第四章「圆角方形主视觉封套」。
+        /// </summary>
+        private VisualElement BuildHero(string title, string subtitle)
+        {
+            var hero = new VisualElement();
+            hero.AddToClassList("mm-hero");
+            hero.style.marginTop = T.SpacingL;
+            hero.style.marginBottom = T.SpacingL;
+            hero.style.maxWidth = 820;
+            hero.style.alignSelf = Align.Center;
+            hero.style.width = Length.Percent(100);
+            hero.style.flexShrink = 0;      // 否则会被后续正文挤压到 0 高
+            hero.style.minHeight = T.HeroHeight;
+
+            var scrim = new VisualElement();
+            scrim.AddToClassList("mm-hero__scrim");
+            scrim.style.position = Position.Absolute;
+            scrim.style.left = 0;
+            scrim.style.top = 0;
+            scrim.style.right = 0;
+            scrim.style.bottom = 0;
+            scrim.pickingMode = PickingMode.Ignore;
+            hero.Add(scrim);
+
+            var texts = Ui.Column();
+            texts.style.position = Position.Absolute;
+            texts.style.right = 0;
+            texts.style.top = 0;
+            texts.style.bottom = 0;
+            texts.style.justifyContent = Justify.Center;
+            texts.style.alignItems = Align.FlexEnd;
+            texts.style.paddingRight = 26;
+            texts.style.paddingLeft = 26;
+            texts.pickingMode = PickingMode.Ignore;
+
+            var titleLabel = Ui.Text(title, "mm-hero__title");
+            titleLabel.style.unityTextAlign = TextAnchor.MiddleRight;
+            titleLabel.style.whiteSpace = WhiteSpace.Normal;
+            titleLabel.style.flexShrink = 0;
+            texts.Add(titleLabel);
+
+            if (!string.IsNullOrEmpty(subtitle))
+            {
+                // 底色放在容器上、文字放在 Label 上：
+                // 直接给 Label 上底色时，换行后的高度计算会漏掉最后一行，导致文字溢出框外
+                var box = new VisualElement();
+                box.AddToClassList("mm-hero__subtitle");
+                box.style.marginTop = T.SpacingS;
+                // 必须给确定宽度：只给 maxWidth 时，UI Toolkit 会按「未换行」的高度测量，
+                // 换行后的最后一行会被裁掉
+                box.style.width = 330;
+                box.style.paddingLeft = T.SpacingM;
+                box.style.paddingRight = T.SpacingM;
+                box.style.paddingTop = T.SpacingS;
+                box.style.paddingBottom = T.SpacingS;
+                box.style.flexShrink = 0;
+
+                var sub = Ui.Text(subtitle, "mm-hero__subtitle-text");
+                sub.style.whiteSpace = WhiteSpace.Normal;
+                sub.style.unityTextAlign = TextAnchor.MiddleLeft;
+                // 同样要给确定宽度，否则测量阶段按不换行算高度
+                sub.style.width = 330 - T.SpacingM * 2;
+                box.Add(sub);
+
+                texts.Add(box);
+            }
+
+            hero.Add(texts);
+            return hero;
         }
 
         private void ShowEmptyState()
@@ -389,7 +615,7 @@ namespace DeniaMd.Shell
             title.style.marginBottom = T.SpacingS;
             wrap.Add(title);
 
-            var hint = Ui.Text("从左侧「当前目录」选一个 Markdown 文件，或用命令行参数传入路径", "mm-text--muted");
+            var hint = Ui.Text("从左侧「当前目录」选一个 Markdown 文件", "mm-text--muted");
             hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             wrap.Add(hint);
 
@@ -414,14 +640,34 @@ namespace DeniaMd.Shell
 
         private void AddOutlineNode(MarkdownOutlineNode node, int depth)
         {
-            var item = new Label(node.Text);
-            item.AddToClassList("mm-listitem");
-            item.style.paddingLeft = T.SpacingS + depth * T.SpacingM;
-            item.style.unityFontStyleAndWeight = depth == 0 ? FontStyle.Bold : FontStyle.Normal;
-            item.style.whiteSpace = WhiteSpace.Normal;
+            var row = Ui.Row();
+            row.style.marginBottom = 1;
+            row.style.paddingTop = 2;
+            row.style.paddingBottom = 2;
 
-            item.RegisterCallback<ClickEvent>(_ => ScrollToAnchor(node.AnchorId));
-            _outlineHost.Add(item);
+            var dot = new VisualElement();
+            dot.style.width = 5;
+            dot.style.height = 5;
+            dot.style.borderTopLeftRadius = 999;
+            dot.style.borderTopRightRadius = 999;
+            dot.style.borderBottomLeftRadius = 999;
+            dot.style.borderBottomRightRadius = 999;
+            dot.style.flexShrink = 0;
+            dot.style.marginLeft = T.SpacingXs + depth * T.SpacingM;
+            dot.style.marginRight = T.SpacingS;
+            dot.style.backgroundColor = depth == 0 ? T.Accent : ColorUtil.WithAlpha(T.InkDark, 0.32f);
+            row.Add(dot);
+
+            var item = Ui.Text(node.Text, "mm-listitem");
+            item.style.flexGrow = 1;
+            item.style.paddingLeft = 0;
+            item.style.whiteSpace = WhiteSpace.Normal;
+            item.style.unityFontStyleAndWeight = depth == 0 ? FontStyle.Bold : FontStyle.Normal;
+            if (depth > 0) item.style.opacity = 0.85f;
+            row.Add(item);
+
+            row.RegisterCallback<ClickEvent>(_ => ScrollToAnchor(node.AnchorId));
+            _outlineHost.Add(row);
 
             foreach (var child in node.Children) AddOutlineNode(child, depth + 1);
         }
@@ -430,7 +676,6 @@ namespace DeniaMd.Shell
         {
             if (_rendered == null) return;
             if (!_rendered.Anchors.TryGetValue(anchorId, out var element)) return;
-
             _scroll.ScrollTo(element);
         }
 
@@ -441,7 +686,6 @@ namespace DeniaMd.Shell
             _fileListHost.Clear();
             _recentHost.Clear();
 
-            // 最近打开
             if (_recent.Count == 0)
             {
                 var empty = Ui.Text("暂无记录", "mm-text--caption");
@@ -450,11 +694,9 @@ namespace DeniaMd.Shell
             }
             else
             {
-                foreach (var path in _recent.Take(8))
-                    _recentHost.Add(FileRow(path));
+                foreach (var path in _recent.Take(6)) _recentHost.Add(FileRow(path));
             }
 
-            // 当前目录
             if (string.IsNullOrEmpty(_currentPath))
             {
                 var hint = Ui.Text("打开文档后显示同目录文件", "mm-text--caption");
@@ -484,8 +726,27 @@ namespace DeniaMd.Shell
 
         private VisualElement FileRow(string path)
         {
-            var row = Ui.Row("mm-listitem");
+            var row = Ui.Row();
+            row.style.paddingTop = 3;
+            row.style.paddingBottom = 3;
+            row.style.paddingLeft = T.SpacingXs;
+            row.style.paddingRight = T.SpacingXs;
             row.style.marginBottom = 1;
+            row.AddToClassList("mm-listitem");
+
+            var dot = new VisualElement();
+            dot.style.width = 5;
+            dot.style.height = 5;
+            dot.style.borderTopLeftRadius = 999;
+            dot.style.borderTopRightRadius = 999;
+            dot.style.borderBottomLeftRadius = 999;
+            dot.style.borderBottomRightRadius = 999;
+            dot.style.flexShrink = 0;
+            dot.style.marginRight = T.SpacingS;
+            dot.style.backgroundColor = string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase)
+                ? T.Accent
+                : ColorUtil.WithAlpha(T.InkDark, 0.28f);
+            row.Add(dot);
 
             var name = Ui.Text(Path.GetFileName(path), "mm-text");
             name.style.flexGrow = 1;
@@ -497,7 +758,6 @@ namespace DeniaMd.Shell
 
             row.tooltip = path;
             row.RegisterCallback<ClickEvent>(_ => OpenDocument(path));
-
             return row;
         }
 
@@ -557,8 +817,9 @@ namespace DeniaMd.Shell
 
         private void OnThemeChanged(SkinTokens tokens)
         {
-            SkinBinder.Bind(_root, tokens);
-            RenderDocument();          // 行内富文本颜色烘在字符串里，必须重渲染
+            _theme.Changed -= OnThemeChanged;
+            Build();
+            RenderDocument();
             RebuildFileList();
         }
 

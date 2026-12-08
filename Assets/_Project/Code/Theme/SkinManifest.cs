@@ -21,6 +21,9 @@ namespace DeniaMd.Theme
         public SkinMetrics metrics = new SkinMetrics();
         public SkinSprites sprites = new SkinSprites();
         public SkinAudio audio = new SkinAudio();
+        public SkinBackgrounds backgrounds = new SkinBackgrounds();
+        public SkinHero hero = new SkinHero();
+        public SkinDecor decor = new SkinDecor();
 
         public string ToJson(bool pretty = true) => JsonUtility.ToJson(this, pretty);
 
@@ -40,6 +43,9 @@ namespace DeniaMd.Theme
                 manifest.metrics ??= new SkinMetrics();
                 manifest.sprites ??= new SkinSprites();
                 manifest.audio ??= new SkinAudio();
+                manifest.backgrounds ??= new SkinBackgrounds();
+                manifest.hero ??= new SkinHero();
+                manifest.decor ??= new SkinDecor();
 
                 return manifest;
             }
@@ -161,5 +167,45 @@ namespace DeniaMd.Theme
         public string click = "";
         public string page = "";
         public string finish = "";
+    }
+
+    /// <summary>
+    /// 底图。图片放在 <c>Resources/Skins/</c> 下，这里只写文件名（不含扩展名）。
+    /// 空字符串表示不用底图，回退到纯色。
+    /// </summary>
+    [Serializable]
+    public sealed class SkinBackgrounds
+    {
+        public string sidebarLeft = "";
+        public string sidebarRight = "";
+        public string window = "";
+
+        /// <summary>叠在底图上的蒙版色，用来压住画面保证文字可读。</summary>
+        public string overlay = "rgba(251,240,247,0.72)";
+    }
+
+    /// <summary>
+    /// 主视觉封套（规范第四章「圆角方形主视觉封套」）。
+    /// 文档首个 H1 会变成封套标题，紧随其后的引用块成为副标题。
+    /// </summary>
+    [Serializable]
+    public sealed class SkinHero
+    {
+        public string image = "";
+        public int height = 200;
+        public string scrim = "rgba(28,18,40,0.28)";
+        public string titleColor = "#FFFFFF";
+        public string subtitleBg = "rgba(255,255,255,0.20)";
+        public string subtitleColor = "#FFFFFF";
+    }
+
+    /// <summary>装饰位：头像、贴纸、版本号。</summary>
+    [Serializable]
+    public sealed class SkinDecor
+    {
+        public string avatar = "";
+        public string sticker = "";
+        public string appName = "Denia-md";
+        public string version = "V4.0";
     }
 }

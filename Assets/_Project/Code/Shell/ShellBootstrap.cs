@@ -77,7 +77,7 @@ namespace DeniaMd.Shell
 
             root.schedule.Execute(() =>
             {
-                var md = root.Q<VisualElement>(className: "mm-md");
+                var md = root.Q<VisualElement>(className: "mm-main") ?? root.Q<VisualElement>(className: "mm-md");
                 if (md == null) { SecureLog.Info("[Dump] 找不到 mm-md"); return; }
 
                 var count = 0;

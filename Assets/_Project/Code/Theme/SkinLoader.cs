@@ -27,7 +27,7 @@ namespace DeniaMd.Theme
     /// </summary>
     public static class SkinLoader
     {
-        public const string DefaultSkinId = "denia-cream";
+        public const string DefaultSkinId = "denia-pink";
         public const string Extension = ".json";
 
         public static string BuiltinDir => Path.Combine(Application.streamingAssetsPath, "skins");

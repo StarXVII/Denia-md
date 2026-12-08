@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "id": "denia-pink",
+    "name": "桃紫星河",
+    "author": "DeniaMd",
+    "license": "MIT",
+    "version": "1.0.0",
+    "preview": ""
+  },
+  "palette": {
+    "bgMain": "#FDF8FB",
+    "bgCover": "#FBE7F0",
+    "accent": "#E14D80",
+    "surfaceLight": "#FFFFFF",
+    "inkDark": "#3B3340",
+    "envTint": "#A98BD0",
+    "error": "#C84B31",
+    "scrim": "rgba(40,26,40,0.35)"
+  },
+  "typography": {
+    "displayFont": "NotoSansSC-Bold",
+    "bodyFont": "NotoSansSC-Regular",
+    "h1": 30,
+    "h2": 22,
+    "h3": 19,
+    "h4": 16,
+    "body": 15,
+    "caption": 12,
+    "code": 13,
+    "lineHeight": 1.75
+  },
+  "metrics": {
+    "radius": { "xs": 6, "input": 12, "card": 16, "button": 18, "modal": 18, "pill": 999 },
+    "stroke": { "hair": 1, "icon": 1.5, "accent": 1.5 },
+    "offset": { "x": 2, "y": 2 },
+    "spacing": { "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24 }
+  },
+  "backgrounds": {
+    "sidebarLeft": "sidebar",
+    "sidebarRight": "sidebar",
+    "window": "",
+    "overlay": "rgba(253,242,250,0.74)"
+  },
+  "hero": {
+    "image": "hero",
+    "height": 200,
+    "scrim": "rgba(30,18,42,0.22)",
+    "titleColor": "#FFFFFF",
+    "subtitleBg": "rgba(255,255,255,0.24)",
+    "subtitleColor": "#FFFFFF"
+  },
+  "decor": {
+    "avatar": "avatar",
+    "sticker": "sticker",
+    "appName": "Denia-md",
+    "version": "V4.0"
+  },
+  "sprites": { "coverFrame": "", "companion": "", "emptyState": "", "appIcon": "" },
+  "audio": { "click": "", "page": "", "finish": "" }
+}

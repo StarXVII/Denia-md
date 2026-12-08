@@ -10,9 +10,19 @@ using UnityEngine.UIElements;
 
 namespace DeniaMd.Markdown
 {
+    public sealed class MarkdownRenderOptions
+    {
+        /// <summary>首个 H1 已由外壳渲染成主视觉封套时，正文里跳过它避免重复。</summary>
+        public bool SkipFirstHeading;
+
+        public static readonly MarkdownRenderOptions Default = new MarkdownRenderOptions();
+    }
+
     public sealed class MarkdownRenderResult
     {
         public VisualElement Root;
+        public string Title;
+        public string Subtitle;
         public IReadOnlyList<MarkdownOutlineNode> Outline;
         public readonly Dictionary<string, VisualElement> Anchors = new Dictionary<string, VisualElement>();
         public int HeadingCount;
@@ -37,10 +47,12 @@ namespace DeniaMd.Markdown
         private const float ContentMaxWidth = 820f;
 
         private readonly SkinTokens _t;
+        private readonly MarkdownRenderOptions _options;
 
-        public MarkdownRenderer(SkinTokens tokens)
+        public MarkdownRenderer(SkinTokens tokens, MarkdownRenderOptions options = null)
         {
             _t = tokens ?? SkinTokens.Default;
+            _options = options ?? MarkdownRenderOptions.Default;
         }
 
         public MarkdownRenderResult Render(string markdown)
@@ -53,8 +65,6 @@ namespace DeniaMd.Markdown
             };
             result.Root.AddToClassList("mm-md");
             result.Root.style.flexDirection = FlexDirection.Column;
-            result.Root.style.paddingLeft = _t.SpacingXl;
-            result.Root.style.paddingRight = _t.SpacingXl;
             result.Root.style.paddingTop = _t.SpacingL;
             result.Root.style.paddingBottom = 80;
             result.Root.style.maxWidth = ContentMaxWidth;
@@ -73,6 +83,8 @@ namespace DeniaMd.Markdown
 
             result.Outline = MarkdownService.ExtractOutline(doc);
             result.CharCount = CountChars(markdown);
+            result.Title = FindFirstHeadingText(doc);
+            result.Subtitle = FindFirstQuoteText(doc);
 
             RenderBlocks(doc, result.Root, result);
 
@@ -101,7 +113,12 @@ namespace DeniaMd.Markdown
                     return RenderParagraph(paragraph);
 
                 case ListBlock list:
-                    return RenderList(list, result);
+                {
+                    _listDepth++;
+                    var element = RenderList(list, result);
+                    _listDepth--;
+                    return element;
+                }
 
                 case QuoteBlock quote:
                 {
@@ -110,6 +127,11 @@ namespace DeniaMd.Markdown
                     container.style.marginTop = _t.SpacingS;
                     container.style.marginBottom = _t.SpacingM;
                     RenderBlocks(quote, container, result);
+
+                    // 引用块内的段落去掉底部外边距，否则框内会空出一大截
+                    foreach (var child in container.Children())
+                        child.style.marginBottom = 0;
+
                     return container;
                 }
 
@@ -140,9 +162,17 @@ namespace DeniaMd.Markdown
             }
         }
 
+        private bool _skippedHeroHeading;
+
         private VisualElement RenderHeading(HeadingBlock heading, MarkdownRenderResult result)
         {
             var text = MarkdownService.GetPlainText(heading).Trim();
+
+            if (_options.SkipFirstHeading && !_skippedHeroHeading && heading.Level == 1)
+            {
+                _skippedHeroHeading = true;
+                return null;   // 已由封套呈现
+            }
             var slug = Slug.MakeUnique(Slug.FromHeading(text), _seenSlugs);
 
             var label = new Label(text);
@@ -157,6 +187,7 @@ namespace DeniaMd.Markdown
         }
 
         private readonly Dictionary<string, int> _seenSlugs = new Dictionary<string, int>();
+        private int _listDepth;
 
         private VisualElement RenderParagraph(ParagraphBlock paragraph)
         {
@@ -180,7 +211,12 @@ namespace DeniaMd.Markdown
             {
                 if (item is not ListItemBlock listItem) continue;
 
-                var marker = list.IsOrdered ? index + "." : "•";
+                // 一级用实心圆点，嵌套层用空心圆点，颜色都来自令牌
+                var bullet = list.IsOrdered
+                    ? index + "."
+                    : (_listDepth > 1 ? "◦" : "•");
+                var markerColor = _listDepth > 1 ? _t.EnvTint : _t.Accent;
+                var marker = $"<color={ColorUtil.ToRichText(markerColor)}>{Escape(bullet)}</color>";
 
                 foreach (var child in listItem)
                 {
@@ -189,7 +225,7 @@ namespace DeniaMd.Markdown
                         // 单项一个 Label + <indent> 悬挂缩进：换行后能与文字对齐，
                         // 且整段可选中复制（拆成多个元素就做不到）。
                         var body = RenderInlines(p.Inline);
-                        var label = new Label($"<indent=1.5em>{Escape(marker)} {body}</indent>");
+                        var label = new Label($"<indent=1.5em>{marker} {body}</indent>");
                         label.AddToClassList("mm-md-li");
                         label.enableRichText = true;
                         label.style.whiteSpace = WhiteSpace.Normal;
@@ -413,6 +449,49 @@ namespace DeniaMd.Markdown
             }
 
             sb.Append(open).Append(text).Append(close);
+        }
+
+        private static string FindFirstHeadingText(MarkdownDocument doc)
+        {
+            if (doc == null) return null;
+            foreach (var block in doc)
+            {
+                if (block is HeadingBlock heading && heading.Level == 1)
+                {
+                    var text = MarkdownService.GetPlainText(heading).Trim();
+                    if (text.Length > 0) return text;
+                }
+            }
+            return null;
+        }
+
+        private static string FindFirstQuoteText(MarkdownDocument doc)
+        {
+            if (doc == null) return null;
+            foreach (var block in doc)
+            {
+                if (block is not QuoteBlock quote) continue;
+
+                foreach (var child in quote)
+                {
+                    if (child is ParagraphBlock paragraph)
+                    {
+                        var text = PlainTextOf(paragraph.Inline);
+                        if (!string.IsNullOrWhiteSpace(text)) return text.Trim();
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static string PlainTextOf(ContainerInline container)
+        {
+            if (container == null) return string.Empty;
+            var sb = new StringBuilder();
+            foreach (var inline in container.Descendants())
+                if (inline is LiteralInline literal)
+                    sb.Append(literal.Content.ToString());
+            return sb.ToString();
         }
 
         /// <summary>转义会破坏富文本解析的字符。</summary>

@@ -40,6 +40,23 @@ namespace DeniaMd.Theme
         {
             // 基础画布
             if (e.ClassListContains("mm-root")) ApplyRoot(e, t);
+            if (e.ClassListContains("mm-titlebar")) ApplyTitlebar(e, t);
+            if (e.ClassListContains("mm-titlebar__title")) ApplyFont(e, t.BodyFont, t.Caption + 1, ColorUtil.WithAlpha(t.InkDark, 0.78f));
+            if (e.ClassListContains("mm-toolbtn")) ApplyToolButton(e, t);
+            if (e.ClassListContains("mm-sidebar__overlay")) e.style.backgroundColor = t.Overlay;
+            if (e.ClassListContains("mm-avatar")) ApplyAvatar(e, t);
+            if (e.ClassListContains("mm-sticker")) ApplySticker(e, t);
+            if (e.ClassListContains("mm-hero")) ApplyHero(e, t);
+            if (e.ClassListContains("mm-hero__scrim")) e.style.backgroundColor = t.HeroScrim;
+            if (e.ClassListContains("mm-hero__title")) ApplyFont(e, t.DisplayFont, 28, t.HeroTitleColor);
+            if (e.ClassListContains("mm-hero__subtitle"))
+            {
+                e.style.backgroundColor = t.HeroSubtitleBg;
+                SetRadius(e, t.RadiusInput);
+            }
+            if (e.ClassListContains("mm-hero__subtitle-text"))
+                ApplyFont(e, t.BodyFont, t.BodySize - 1, t.HeroSubtitleColor);
+            if (e.ClassListContains("mm-progress__knob")) ApplyProgressKnob(e, t);
             if (e.ClassListContains("mm-menubar")) ApplyBar(e, t, true);
             if (e.ClassListContains("mm-toolbar")) ApplyBar(e, t, true);
             if (e.ClassListContains("mm-statusbar")) ApplyBar(e, t, false);
@@ -95,8 +112,82 @@ namespace DeniaMd.Theme
         {
             e.style.backgroundColor = t.BgMain;
 
-            if (e.ClassListContains("mm-sidebar--left")) SetBorderRight(e, t.StrokeHair, t.InkDark);
-            else if (e.ClassListContains("mm-sidebar--right")) SetBorderLeft(e, t.StrokeHair, t.InkDark);
+            var texture = e.ClassListContains("mm-sidebar--left") ? t.SidebarLeft : t.SidebarRight;
+            ApplyCoverBackground(e, texture);
+
+            if (e.ClassListContains("mm-sidebar--left")) SetBorderRight(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.18f));
+            else if (e.ClassListContains("mm-sidebar--right")) SetBorderLeft(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.18f));
+        }
+
+        /// <summary>铺满式底图（cover），没有贴图时保持纯色。</summary>
+        private static void ApplyCoverBackground(VisualElement e, Texture2D texture)
+        {
+            if (texture == null) return;
+
+            e.style.backgroundImage = new StyleBackground(Background.FromTexture2D(texture));
+            e.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+        }
+
+        private static void ApplyTitlebar(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = ColorUtil.WithAlpha(t.BgCover, 0.55f);
+            SetBorderBottom(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.14f));
+        }
+
+        private static void ApplyToolButton(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.SurfaceLight;
+            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.22f));
+            SetRadius(e, 9);
+            ApplyFont(e, t.DisplayFont, t.BodySize - 1, t.InkDark);
+            e.style.unityTextAlign = TextAnchor.MiddleCenter;
+            e.style.paddingLeft = 0;
+            e.style.paddingRight = 0;
+            e.style.paddingTop = 0;
+            e.style.paddingBottom = 0;
+
+            InteractionStates.Attach(e, t, t.SurfaceLight, t.BgCover);
+        }
+
+        private static void ApplyAvatar(VisualElement e, SkinTokens t)
+        {
+            if (t.Avatar != null)
+            {
+                e.style.backgroundImage = new StyleBackground(Background.FromTexture2D(t.Avatar));
+                e.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+            }
+            else
+            {
+                e.style.backgroundColor = t.BgCover;
+            }
+
+            SetRadius(e, t.RadiusPill);
+            SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.25f));
+        }
+
+        private static void ApplySticker(VisualElement e, SkinTokens t)
+        {
+            if (t.Sticker == null) return;
+
+            e.style.backgroundImage = new StyleBackground(Background.FromTexture2D(t.Sticker));
+            e.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
+        }
+
+        private static void ApplyHero(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.BgCover;
+            ApplyCoverBackground(e, t.HeroImage);
+            SetRadius(e, t.RadiusModal);
+            e.style.height = t.HeroHeight;
+            e.style.overflow = Overflow.Hidden;
+        }
+
+        private static void ApplyProgressKnob(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.Accent;
+            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.55f));
+            e.style.width = 9;
+            e.style.height = 9;
         }
 
         private static void ApplyMain(VisualElement e, SkinTokens t)

@@ -106,11 +106,59 @@ AI 生成的皮肤最容易在这里翻车：配色好看但读不了。校验�
 圆角体系来自规范第三章：微型控件 6 / 输入 12 / 卡片 16 / 按钮 18 / 弹窗 24 / 胶囊 999。
 `stroke.hair = 1`、`stroke.icon = 1.5` 是「手绘轮廓线」的核心参数，改大就变粗犷，改小会失去手绘感。
 
-## 8. 目前尚未生效的字段
+## 8. backgrounds —— 侧栏底图
 
-诚实说明：以下字段已在 schema 里，但 M1 阶段尚未消费，写了不起作用（不会报错）。
+```jsonc
+"backgrounds": {
+  "sidebarLeft": "sidebar",      // 图片名，对应 Resources/Skins/sidebar.png
+  "sidebarRight": "sidebar",
+  "window": "",
+  "overlay": "rgba(253,242,250,0.74)"   // 盖在底图上的蒙版
+}
+```
 
-- `sprites.*` —— 封套立绘、伙伴角色、空状态插画（M3 用）
+- 图片放在 **`Assets/_Project/Resources/Skins/`** 下，JSON 里只写文件名（不含扩展名）
+- 底图按 `cover` 铺满，所以图片比例不必和侧栏一致
+- `overlay` 决定画面压多淡：数值越大越淡、文字越好读。**没有底图时蒙版会自动变透明**，
+  所以纯色皮肤不用管这个字段
+- 建议底图先做一次高斯模糊再放进来——文字直接压在清晰插画上会很难读
+
+## 9. hero —— 主视觉封套
+
+文档第一个 `# 一级标题` 会变成封套标题，紧随其后的 `> 引用块` 变成副标题，
+正文里不再重复渲染这个 H1。
+
+```jsonc
+"hero": {
+  "image": "hero",
+  "height": 200,
+  "scrim": "rgba(30,18,42,0.22)",        // 压暗底图，保证白字可读
+  "titleColor": "#FFFFFF",
+  "subtitleBg": "rgba(255,255,255,0.24)",
+  "subtitleColor": "#FFFFFF"
+}
+```
+
+**取图建议**：把角色放在左侧、右侧留出相对干净的背景放文字。否则标题会压在脸上。
+
+## 10. decor —— 装饰位
+
+```jsonc
+"decor": {
+  "avatar": "avatar",     // 左栏底部头像，会被裁成圆形
+  "sticker": "sticker",   // 右栏底部贴纸
+  "appName": "Denia-md",
+  "version": "V4.0"
+}
+```
+
+头像建议直接给正方形图，程序用 `border-radius: 999` 裁圆。
+
+## 11. 目前尚未生效的字段
+
+诚实说明：以下字段已在 schema 里，但当前版本尚未消费，写了不起作用（不会报错）。
+
+- `sprites.*` —— 伙伴角色、空状态插画（M3 用）
 - `audio.*` —— 点击/翻页/完成音效（M3 用）
 - `offset` —— 纸片硬边偏移 `2px 2px 0`（UI Toolkit 无 box-shadow，M3 用伪元素模拟）
 
@@ -127,4 +175,4 @@ AI 生成的皮肤最容易在这里翻车：配色好看但读不了。校验�
 
 ---
 
-_最后更新：2026-12-08 · 对应 `SkinManifest.schemaVersion = 1`_
+_最后更新：2026-12-08 · 对应 `SkinManifest.schemaVersion = 1` · 已支持底图/封套/装饰位_

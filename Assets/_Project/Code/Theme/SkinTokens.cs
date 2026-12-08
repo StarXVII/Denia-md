@@ -48,12 +48,28 @@ namespace DeniaMd.Theme
         public int SpacingL { get; private set; }
         public int SpacingXl { get; private set; }
 
+        // ---- 底图与装饰（贴图）----
+        public Texture2D SidebarLeft { get; private set; }
+        public Texture2D SidebarRight { get; private set; }
+        public Texture2D WindowBackground { get; private set; }
+        public Color Overlay { get; private set; }
+        public Texture2D HeroImage { get; private set; }
+        public int HeroHeight { get; private set; }
+        public Color HeroScrim { get; private set; }
+        public Color HeroTitleColor { get; private set; }
+        public Color HeroSubtitleBg { get; private set; }
+        public Color HeroSubtitleColor { get; private set; }
+        public Texture2D Avatar { get; private set; }
+        public Texture2D Sticker { get; private set; }
+        public string AppName { get; private set; }
+        public string VersionLabel { get; private set; }
+
         public SkinMeta Meta { get; private set; }
 
         /// <summary>供诊断：解析过程中被回退的字段名。</summary>
         public string[] Warnings { get; private set; } = System.Array.Empty<string>();
 
-        public static SkinTokens FromManifest(SkinManifest manifest, FontResolver fonts)
+        public static SkinTokens FromManifest(SkinManifest manifest, FontResolver fonts, TextureResolver textures = null)
         {
             manifest ??= SkinManifest.CreateDefault();
             var p = manifest.palette ?? new SkinPalette();
@@ -70,9 +86,30 @@ namespace DeniaMd.Theme
                 return ColorUtil.Parse(fallbackHex, Color.magenta);
             }
 
+            var bg = manifest.backgrounds ?? new SkinBackgrounds();
+            var hero = manifest.hero ?? new SkinHero();
+            var decor = manifest.decor ?? new SkinDecor();
+
             var tokens = new SkinTokens
             {
                 Meta = manifest.meta ?? new SkinMeta(),
+
+                SidebarLeft = textures?.Resolve(bg.sidebarLeft),
+                SidebarRight = textures?.Resolve(bg.sidebarRight),
+                WindowBackground = textures?.Resolve(bg.window),
+                Overlay = Resolve(bg.overlay, nameof(bg.overlay), "rgba(251,240,247,0.72)"),
+
+                HeroImage = textures?.Resolve(hero.image),
+                HeroHeight = hero.height <= 0 ? 200 : hero.height,
+                HeroScrim = Resolve(hero.scrim, nameof(hero.scrim), "rgba(28,18,40,0.28)"),
+                HeroTitleColor = Resolve(hero.titleColor, nameof(hero.titleColor), "#FFFFFF"),
+                HeroSubtitleBg = Resolve(hero.subtitleBg, nameof(hero.subtitleBg), "rgba(255,255,255,0.20)"),
+                HeroSubtitleColor = Resolve(hero.subtitleColor, nameof(hero.subtitleColor), "#FFFFFF"),
+
+                Avatar = textures?.Resolve(decor.avatar),
+                Sticker = textures?.Resolve(decor.sticker),
+                AppName = string.IsNullOrEmpty(decor.appName) ? "Denia-md" : decor.appName,
+                VersionLabel = decor.version ?? string.Empty,
 
                 BgMain = Resolve(p.bgMain, nameof(p.bgMain), fallback.bgMain),
                 BgCover = Resolve(p.bgCover, nameof(p.bgCover), fallback.bgCover),
@@ -111,6 +148,10 @@ namespace DeniaMd.Theme
                 SpacingXl = m.spacing?.xl ?? 24,
             };
 
+            // 没有底图时蒙版必须透明，否则纯色皮肤会被盖上一层浅色，侧栏变得又亮又糊
+            if (tokens.SidebarLeft == null && tokens.SidebarRight == null)
+                tokens.Overlay = Color.clear;
+
             tokens.Warnings = warnings.ToArray();
             return tokens;
         }
@@ -123,6 +164,34 @@ namespace DeniaMd.Theme
     public interface FontResolver
     {
         Font Resolve(string fontName);
+    }
+
+    /// <summary>贴图解析抽象：编辑期从 Resources/Skins 加载，测试期可返回 null。</summary>
+    public interface TextureResolver
+    {
+        Texture2D Resolve(string name);
+    }
+
+    /// <summary>从 <c>Resources/Skins/</c> 加载皮肤贴图。</summary>
+    public sealed class ResourcesTextureResolver : TextureResolver
+    {
+        public static readonly ResourcesTextureResolver Instance = new ResourcesTextureResolver();
+
+        private readonly System.Collections.Generic.Dictionary<string, Texture2D> _cache =
+            new System.Collections.Generic.Dictionary<string, Texture2D>();
+
+        public Texture2D Resolve(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            if (_cache.TryGetValue(name, out var cached)) return cached;
+
+            var tex = Resources.Load<Texture2D>("Skins/" + name);
+            if (tex == null)
+                Debug.LogWarning($"[Theme] 找不到贴图 Resources/Skins/{name}，该装饰位将被跳过");
+
+            _cache[name] = tex;
+            return tex;
+        }
     }
 
     /// <summary>从 <c>Resources/Fonts/</c> 加载字体。</summary>

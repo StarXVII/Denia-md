@@ -14,12 +14,14 @@ namespace DeniaMd.Theme
     public sealed class ThemeService
     {
         private readonly FontResolver _fonts;
+        private readonly TextureResolver _textures;
         private DateTime _lastWriteUtc = DateTime.MinValue;
         private string _watchedPath;
 
-        public ThemeService(FontResolver fonts = null)
+        public ThemeService(FontResolver fonts = null, TextureResolver textures = null)
         {
             _fonts = fonts ?? ResourcesFontResolver.Instance;
+            _textures = textures ?? ResourcesTextureResolver.Instance;
         }
 
         public SkinTokens Tokens { get; private set; } = SkinTokens.Default;
@@ -39,7 +41,7 @@ namespace DeniaMd.Theme
             CurrentSkinId = string.IsNullOrEmpty(skinId) ? SkinLoader.DefaultSkinId : skinId;
 
             Manifest = SkinLoader.Load(CurrentSkinId);
-            Tokens = SkinTokens.FromManifest(Manifest, _fonts);
+            Tokens = SkinTokens.FromManifest(Manifest, _fonts, _textures);
 
             if (Tokens.Warnings.Length > 0)
                 foreach (var w in Tokens.Warnings)
