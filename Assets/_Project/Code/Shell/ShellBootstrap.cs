@@ -52,6 +52,7 @@ namespace DeniaMd.Shell
                 ApplyStartupScroll(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
+                DumpSearchTree(root);
                 HandleScreenshotArgument(root);
                 HandleDumpArgument(root);
 
@@ -163,6 +164,50 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常忽略
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-dump-search</c> 打印搜索框的完整子树，排查残留描边。</summary>
+        private static void DumpSearchTree(VisualElement root)
+        {
+            var on = false;
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                    if (string.Equals(a, "-denia-dump-search", StringComparison.OrdinalIgnoreCase)) on = true;
+            }
+            catch { return; }
+
+            if (!on || root == null) return;
+
+            root.schedule.Execute(() =>
+            {
+                var field = root.Q<TextField>(className: "mm-search__input");
+                if (field == null) { SecureLog.Info("[Search] 没找到搜索框"); return; }
+
+                // 从外到内：先打印祖先链，再打印整个搜索框子树
+                VisualElement node = field;
+                var chain = new System.Text.StringBuilder();
+                while (node != null)
+                {
+                    chain.Insert(0, node.GetType().Name + "[" + string.Join(".", node.GetClasses()) + "] < ");
+                    node = node.parent;
+                }
+                SecureLog.Info("[Search] 祖先链: " + chain);
+
+                var outer = field.parent?.parent ?? field;
+                Walk(outer, 0);
+            }).ExecuteLater(1500);
+
+            static void Walk(VisualElement e, int depth)
+            {
+                var rs = e.resolvedStyle;
+                SecureLog.Info($"[Search] {new string(' ', depth * 2)}{e.GetType().Name} " +
+                               $"cls={string.Join(".", e.GetClasses())} " +
+                               $"bw=({rs.borderTopWidth:F0},{rs.borderRightWidth:F0},{rs.borderBottomWidth:F0},{rs.borderLeftWidth:F0}) " +
+                               $"bg={(rs.backgroundColor.a > 0.01f ? rs.backgroundColor.ToString() : "-")} " +
+                               $"img={(rs.backgroundImage.texture != null ? rs.backgroundImage.texture.name : "-")}");
+                for (var i = 0; i < e.childCount; i++) Walk(e[i], depth + 1);
             }
         }
 

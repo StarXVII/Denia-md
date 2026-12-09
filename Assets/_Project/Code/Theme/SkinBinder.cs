@@ -510,12 +510,51 @@ namespace DeniaMd.Theme
 
         private static void ApplySearch(VisualElement e, SkinTokens t)
         {
+            // 已经贴了素材底图就不要再画底色和描边，否则素材外面会多一圈
+            if (e.ClassListContains("mm-search--art"))
+            {
+                e.style.backgroundColor = Color.clear;
+                SetBorder(e, 0f, Color.clear);
+                e.style.paddingLeft = 14;
+                e.style.paddingRight = 12;
+                return;
+            }
+
             e.style.backgroundColor = ColorUtil.WithAlpha(t.SurfaceLight, 0.95f);
             // 样例图搜索框是圆角矩形 + 深色外描边，不是胶囊
             SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.85f));
             SetRadius(e, t.RadiusButton);
             e.style.paddingLeft = 14;
             e.style.paddingRight = 12;
+        }
+
+        /// <summary>清掉 TextField 内部各层的底色与描边，只留外层的素材底图。</summary>
+        private static void ClearFieldFrames(VisualElement field)
+        {
+            void Clear(VisualElement el)
+            {
+                el.style.backgroundImage = StyleKeyword.None;
+                el.style.borderTopWidth = 0;
+                el.style.borderBottomWidth = 0;
+                el.style.borderLeftWidth = 0;
+                el.style.borderRightWidth = 0;
+            }
+
+            foreach (var child in field.Query<VisualElement>().ToList())
+            {
+                Clear(child);
+                if (child.style.backgroundColor != Color.clear)
+                    child.style.backgroundColor = Color.clear;
+            }
+
+            field.schedule.Execute(() =>
+            {
+                foreach (var child in field.Query<VisualElement>().ToList())
+                {
+                    Clear(child);
+                    child.style.backgroundColor = Color.clear;
+                }
+            }).ExecuteLater(0);
         }
 
         private static void ApplySearchInput(VisualElement e, SkinTokens t)
@@ -532,6 +571,11 @@ namespace DeniaMd.Theme
             e.style.paddingBottom = 0;
 
             if (e is not TextField field) return;
+
+            // 先清内部各层：后面按类名找 input 时可能找不到而提前 return，
+            // 清理不能依赖那次查找成功
+            ClearFieldFrames(field);
+
             var input = field.Q(className: "unity-text-field__input")
                         ?? field.Q(className: "unity-base-text-field__input")
                         ?? field.Q("unity-text-input");
@@ -543,6 +587,7 @@ namespace DeniaMd.Theme
             input.style.borderTopWidth = 0;
             input.style.borderBottomWidth = 0;
             input.style.borderLeftWidth = 0;
+
             input.style.borderRightWidth = 0;
             input.style.paddingLeft = 0;
             input.style.paddingRight = 0;

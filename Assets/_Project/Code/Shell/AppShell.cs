@@ -46,7 +46,7 @@ namespace DeniaMd.Shell
         private Label _statusPercent;
         private Label _windowTitle;
         private VisualElement _progress;
-        private readonly List<Button> _menuButtons = new List<Button>();
+        private readonly List<VisualElement> _menuButtons = new List<VisualElement>();
         private readonly List<(string label, Action action, string icon, bool accent)[]> _menuDefs =
             new List<(string label, Action action, string icon, bool accent)[]>();
         private float _zoom = 1f;
@@ -153,7 +153,7 @@ namespace DeniaMd.Shell
             // 菜单直接进标题栏（样例图是单行：交通灯 + 菜单 + 标题 + 保存动作）
             var menus = Ui.Row();
             menus.style.marginRight = T.SpacingM;
-            menus.Add(MenuButton("文件", new (string, Action, string, bool)[]
+            menus.Add(MenuButton("UI/editor/label_file", new (string, Action, string, bool)[]
             {
                 ("打开…", () => Notify("文件选择器尚未接入，可直接点击左侧文档列表"), "open", false),
                 ("保存", Save, "save", false),
@@ -162,19 +162,19 @@ namespace DeniaMd.Shell
                 ("-", null, null, false),
                 ("退出", Quit, "exit", true),
             }));
-            menus.Add(MenuButton("编辑", new (string, Action, string, bool)[]
+            menus.Add(MenuButton("UI/editor/label_menu_edit", new (string, Action, string, bool)[]
             {
                 ("撤销", Undo, "undo", false),
                 ("重做", Redo, "redo", false),
                 ("查找", () => Notify("编辑功能将于 M2 开放"), "search", false),
             }));
-            menus.Add(MenuButton("视图", new (string, Action, string, bool)[]
+            menus.Add(MenuButton("UI/editor/label_view", new (string, Action, string, bool)[]
             {
                 ("切换左栏", () => ToggleBar(_leftBar), "pane", false),
                 ("切换右栏", () => ToggleBar(_rightBar), "pane2", false),
                 ("切换皮肤（下一套）", CycleSkin, "skin", false),
             }));
-            menus.Add(MenuButton("帮助", new (string, Action, string, bool)[]
+            menus.Add(MenuButton("UI/editor/label_help", new (string, Action, string, bool)[]
             {
                 ("关于 Denia-md", () => Notify($"{AppInfo.ProductName} {AppInfo.Version} · 皮肤：{T.Meta?.name}"), "info", false),
             }));
@@ -201,17 +201,18 @@ namespace DeniaMd.Shell
             var actions = Ui.Row();
             actions.style.marginLeft = T.SpacingM;
 
-            var save = Ui.Btn("保存", "mm-btn--small", Save, "Ctrl+S");
+            var save = Ui.ImageButton("UI/editor/btn_rect_outlined", "UI/editor/label_save",
+                40, 26, 14, "Ctrl+S", Save);
             actions.Add(save);
 
-            // 另存为：主色圆角矩形 + 右上角星星徽标（徽标悬在按钮外侧）
+            // 另存为：粉色矩形底图 + 白字（素材里 active 是粉字，放粉底上会看不见，用白色变体）
             var saveAsWrap = new VisualElement();
             saveAsWrap.style.position = Position.Relative;
             saveAsWrap.style.flexShrink = 0;
-            // 间距挂在外层：Bind 会清零按钮自身 margin
             saveAsWrap.style.marginLeft = 9;
 
-            var saveAs = Ui.Btn("另存为", "mm-btn--primary mm-btn--small", () => Notify("编辑功能将于 M2 开放"), "Ctrl+Shift+S");
+            var saveAs = Ui.ImageButton("UI/editor/btn_rect_active", "UI/editor/label_save_as_active_white",
+                52, 26, 14, "Ctrl+Shift+S", () => Notify("编辑功能将于 M2 开放"));
             saveAsWrap.Add(saveAs);
 
             var star = new VisualElement();
@@ -258,36 +259,20 @@ namespace DeniaMd.Shell
 
         // ==================== 菜单与格式工具栏 ====================
 
-        private VisualElement MenuButton(string text, (string label, Action action, string icon, bool accent)[] items)
+        private VisualElement MenuButton(string labelPath, (string label, Action action, string icon, bool accent)[] items)
         {
             var index = _menuDefs.Count;
             _menuDefs.Add(items);
 
-            Button button = null;
-            button = new Button(() => OpenMenu(index));
-            button.AddToClassList("mm-btn");
+            // 页签 = 底图（btn_tab_outlined_N）+ 文字图（label_*），文字叠在按钮上
+            var tab = index % 4 + 1;
+            var button = Ui.ImageButton("UI/editor/btn_tab_outlined_" + tab, labelPath,
+                44, 27, 13, null, () => OpenMenu(index));
             button.AddToClassList("mm-btn--menu");
-            button.focusable = false;
-            button.style.flexDirection = FlexDirection.Row;
-            button.style.alignItems = Align.Center;
-            button.style.justifyContent = Justify.Center;
-
-            // TextElement 一旦挂子元素，自身 text 就不再参与测量，文字必须用 Label 子元素
-            var label = new Label(text);
-            label.AddToClassList("mm-btn__text");
-            button.Add(label);
-
-            // 展开态才露出的小箭头（样例图：合上是白框纯文字，展开是粉底 + ▾）
-            var caret = new Label("▾") { name = "menu-caret" };
-            caret.AddToClassList("mm-menu__caret");
-            caret.style.marginLeft = 5;
-            caret.style.display = DisplayStyle.None;
-            button.Add(caret);
 
             _menuButtons.Add(button);
-            var wrap = Ui.ShadowWrap(button);
-            wrap.style.marginRight = 8;
-            return wrap;
+            button.style.marginRight = 6;
+            return button;
         }
 
         private void OpenMenu(int index)
@@ -303,8 +288,6 @@ namespace DeniaMd.Shell
                 var b = _menuButtons[i];
                 b.EnableInClassList("mm-btn--menu--open", i == openIndex);
                 b.EnableInClassList("mm-btn--menu--dim", openIndex >= 0 && i != openIndex);
-                var caret = b.Q<Label>("menu-caret");
-                if (caret != null) caret.style.display = i == openIndex ? DisplayStyle.Flex : DisplayStyle.None;
                 // 退成纯文字的触发器连投影一起收掉，保持样例图的干净退场
                 var dim = openIndex >= 0 && i != openIndex;
                 if (b.parent != null && b.parent.ClassListContains("mm-shadow-wrap"))
@@ -354,12 +337,9 @@ namespace DeniaMd.Shell
                 foreach (var (glyph, tip, fmt) in items)
                 {
                     var captured = fmt;
-                    var b = new Button(() => ApplyFormat(captured)) { text = glyph, focusable = false };
-                    b.AddToClassList("mm-toolbtn");
-                    b.style.width = 30;
-                    b.style.height = 30;
+                    var b = Ui.ImageButton("UI/editor/btn_square_outlined", "UI/editor/glyph_" + glyph,
+                        30, 30, 16, tip, () => ApplyFormat(captured));
                     b.style.marginRight = 6;
-                    b.tooltip = tip;
                     bar.Add(b);
                 }
 
@@ -372,28 +352,33 @@ namespace DeniaMd.Shell
                 bar.Add(sep);
             }
 
-            Group(("<b>B</b>", "加粗", MarkdownFormat.Bold),
-                  ("<i>I</i>", "斜体", MarkdownFormat.Italic),
-                  ("=", "高亮", MarkdownFormat.Highlight),
-                  ("<s>S</s>", "删除线", MarkdownFormat.Strike),
-                  ("<>", "行内代码", MarkdownFormat.InlineCode));
+            Group(("bold", "加粗", MarkdownFormat.Bold),
+                  ("italic", "斜体", MarkdownFormat.Italic),
+                  ("lines", "高亮", MarkdownFormat.Highlight),
+                  ("strikethrough", "删除线", MarkdownFormat.Strike),
+                  ("code", "行内代码", MarkdownFormat.InlineCode));
 
-            Group(("H1", "一级标题", MarkdownFormat.Heading1),
-                  ("•", "无序列表", MarkdownFormat.BulletList),
-                  ("1.", "有序列表", MarkdownFormat.OrderedList),
-                  ("“", "引用", MarkdownFormat.Quote));
+            Group(("h1", "一级标题", MarkdownFormat.Heading1),
+                  ("bullet", "无序列表", MarkdownFormat.BulletList),
+                  ("ordered_list", "有序列表", MarkdownFormat.OrderedList),
+                  ("quote", "引用", MarkdownFormat.Quote));
 
-            Group(("链", "插入链接", MarkdownFormat.Link),
-                  ("图", "插入图片", MarkdownFormat.Image),
-                  ("表", "插入表格", MarkdownFormat.Table),
-                  ("—", "分割线", MarkdownFormat.Divider));
+            Group(("link", "插入链接", MarkdownFormat.Link),
+                  ("image", "插入图片", MarkdownFormat.Image),
+                  ("table", "插入表格", MarkdownFormat.Table),
+                  ("hr", "分割线", MarkdownFormat.Divider));
 
             bar.Add(Ui.Spacer());
 
             _modeSwitch = new Ui.SegmentedControl();
-            _modeSwitch.AddSegment("阅读");
-            _modeSwitch.AddSegment("编辑");
-            _modeSwitch.AddSegment("分栏");
+            _modeSwitch.AddSegment("阅读", "UI/editor/label_read_active", "UI/editor/label_read_active_white");
+            _modeSwitch.AddSegment("编辑", "UI/editor/label_edit", "UI/editor/label_edit_white");
+            _modeSwitch.AddSegment("分栏", "UI/editor/label_split", "UI/editor/label_split_white");
+
+            // 容器底与选中胶囊都换成素材；胶囊尺寸跟着选中项走，所以用 Contain 自适应
+            // 分段容器要跟着内容宽度走，等比缩放会短于内容、把最后一项切掉
+            Ui.SetBackground(_modeSwitch, "UI/editor/btn_split_toggle", stretch: true);
+            Ui.SetBackground(_modeSwitch.Indicator, "UI/editor/btn_pill_active");
             _modeSwitch.SelectionChanged += OnModeChanged;
             _modeSwitch.Select(0, false);
             bar.Add(_modeSwitch);

@@ -184,6 +184,13 @@ namespace DeniaMd.Shell
             public SearchBox(string placeholder, Action<string> onChanged)
             {
                 AddToClassList("mm-search");
+                // 底图铺在搜索框本体上（不是内部 host）——否则外层还会自己画一圈描边，
+                // 视觉上就是双层边框
+                if (Resources.Load<Texture2D>("UI/editor/container_search_bar") != null)
+                {
+                    AddToClassList("mm-search--art");
+                    SetBackground(this, "UI/editor/container_search_bar", stretch: true);
+                }
                 style.flexDirection = FlexDirection.Row;
                 style.alignItems = Align.Center;
                 style.height = 34;
@@ -218,7 +225,19 @@ namespace DeniaMd.Shell
                 });
 
                 Add(host);
-                Add(Magnifier());
+
+                if (Resources.Load<Texture2D>("UI/editor/icon_search") != null)
+                {
+                    var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                    icon.style.width = 15;
+                    icon.style.height = 15;
+                    SetBackground(icon, "UI/editor/icon_search");
+                    Add(icon);
+                }
+                else
+                {
+                    Add(Magnifier());
+                }
             }
         }
 
@@ -338,6 +357,12 @@ namespace DeniaMd.Shell
         public sealed class SegmentedControl : VisualElement
         {
             private readonly List<Button> _items = new List<Button>();
+            private readonly List<VisualElement> _itemImages = new List<VisualElement>();
+            private readonly List<string> _normalPaths = new List<string>();
+            private readonly List<string> _whitePaths = new List<string>();
+
+            /// <summary>选中块的背景元素（外壳可以给它贴胶囊素材）。</summary>
+            public VisualElement Indicator => _indicator;
             private readonly VisualElement _indicator;
             private int _selected = -1;
             private IVisualElementScheduledItem _animation;
@@ -363,13 +388,47 @@ namespace DeniaMd.Shell
 
             public int SelectedIndex => _selected;
 
-            public void AddSegment(string text)
+            public void AddSegment(string text, string imagePath = null, string whitePath = null)
             {
                 var index = _items.Count;
-                var button = new Button(() => Select(index)) { text = text, focusable = false };
+                var hasImage = !string.IsNullOrEmpty(imagePath);
+
+                var button = new Button(() => Select(index))
+                {
+                    text = hasImage ? string.Empty : text,
+                    focusable = false,
+                };
                 button.AddToClassList("mm-segment__item");
+
+                VisualElement img = null;
+                if (hasImage)
+                {
+                    // 图片是绝对定位的，按钮没有固有宽度 —— 必须显式给宽高，
+                    // 否则各项会挤在一起、文字互相压住。
+                    const float imgH = 16f;
+                    const float padX = 11f;
+                    var imgW = imgH * TextureAspect(imagePath);
+
+                    button.style.width = imgW + padX * 2f;
+                    button.style.height = imgH + 8f;
+                    button.style.paddingLeft = 0;
+                    button.style.paddingRight = 0;
+
+                    img = new VisualElement { pickingMode = PickingMode.Ignore };
+                    img.style.position = Position.Absolute;
+                    img.style.left = padX;
+                    img.style.right = padX;
+                    img.style.top = 4;
+                    img.style.bottom = 4;
+                    ApplyTexture(img, imagePath);
+                    button.Add(img);
+                }
+
                 Add(button);
                 _items.Add(button);
+                _itemImages.Add(img);
+                _normalPaths.Add(imagePath);
+                _whitePaths.Add(string.IsNullOrEmpty(whitePath) ? imagePath + "_white" : whitePath);
 
                 if (index == 0) _selected = 0;
             }
@@ -382,7 +441,14 @@ namespace DeniaMd.Shell
                 _selected = index;
 
                 for (var i = 0; i < _items.Count; i++)
+                {
                     _items[i].EnableInClassList("mm-segment__item--selected", i == index);
+
+                    // 选中项换成白色字形（tint 只能乘暗不能提亮，必须换图）
+                    var img = i < _itemImages.Count ? _itemImages[i] : null;
+                    if (img == null) continue;
+                    ApplyTexture(img, i == index ? _whitePaths[i] : _normalPaths[i]);
+                }
 
                 PlaceIndicator(index, animate);
                 if (changed) SelectionChanged?.Invoke(index);
@@ -424,6 +490,112 @@ namespace DeniaMd.Shell
                     if (t >= 1f) _animation.Pause();
                 }).Every(16);
             }
+        }
+
+        /// <summary>
+        /// 贴图底板：底层是按钮本体（btn_*），上层是文字/图形（label_* / glyph_*），
+        /// 用四边 inset 把上层缩进到中间，Contain 铺满。
+        /// <para>
+        /// 素材里 label_*_active 烘的是粉字，而设计稿选中态是白字粉底，
+        /// 所以选中态要用 <paramref name="fgTint"/> 把字形染成白色。
+        /// </para>
+        /// </summary>
+        public static VisualElement ImagePlate(string basePath, string fgPath, float w, float h,
+            float fgHeight, Color? fgTint = null)
+        {
+            var plate = new VisualElement { pickingMode = PickingMode.Ignore };
+            plate.style.width = w;
+            plate.style.height = h;
+            ApplyTexture(plate, basePath);
+
+            if (!string.IsNullOrEmpty(fgPath))
+            {
+                // 绝对定位 + 四边 inset 0，再用 margin 把上层缩到目标高度，
+                // Contain 负责等比缩放并居中 —— 比依赖父级 justifyContent 可靠。
+                var fg = new VisualElement { pickingMode = PickingMode.Ignore };
+                fg.style.position = Position.Absolute;
+                fg.style.left = 0;
+                fg.style.right = 0;
+                fg.style.top = 0;
+                fg.style.bottom = 0;
+
+                var fgWidth = fgHeight * TextureAspect(fgPath);
+                fg.style.marginLeft = Mathf.Max(0f, (w - fgWidth) * 0.5f);
+                fg.style.marginRight = fg.style.marginLeft;
+                fg.style.marginTop = Mathf.Max(0f, (h - fgHeight) * 0.5f);
+                fg.style.marginBottom = fg.style.marginTop;
+
+                ApplyTexture(fg, fgPath);
+                if (fgTint.HasValue) fg.style.unityBackgroundImageTintColor = fgTint.Value;
+                plate.Add(fg);
+            }
+
+            return plate;
+        }
+
+        /// <summary>
+        /// 可点击的贴图按钮：底板 + 上层文字/图形。
+        /// 用 VisualElement 而不是 Button —— Button 是 TextElement，挂子元素后
+        /// 绝对定位会按文字区域解析，上层图形会跑到右边去。
+        /// </summary>
+        public static VisualElement ImageButton(string basePath, string fgPath, float w, float h,
+            float fgHeight, string tooltip, Action onClick, Color? fgTint = null)
+        {
+            var element = ImagePlate(basePath, fgPath, w, h, fgHeight, fgTint);
+            element.pickingMode = PickingMode.Position;
+            element.AddToClassList("mm-imgbtn");
+
+            if (!string.IsNullOrEmpty(tooltip)) element.tooltip = tooltip;
+
+            element.RegisterCallback<ClickEvent>(_ => onClick?.Invoke());
+            element.RegisterCallback<PointerEnterEvent>(_ => element.style.opacity = 0.82f);
+            element.RegisterCallback<PointerLeaveEvent>(_ => element.style.opacity = 1f);
+
+            return element;
+        }
+
+        /// <summary>
+        /// 给元素铺贴图。<paramref name="stretch"/> 为 true 时拉伸铺满（适合胶囊底、搜索条
+        /// 这类可拉伸的纯色圆角底），否则等比 Contain 居中（适合按钮本体与图形）。
+        /// </summary>
+        public static void SetBackground(VisualElement e, string resourcePath, bool stretch = false)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return;
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null)
+            {
+                Debug.LogWarning("[Ui] 缺少贴图 Resources/" + resourcePath);
+                return;
+            }
+
+            e.style.backgroundImage = new StyleBackground(tex);
+            e.style.backgroundSize = stretch
+                ? new StyleBackgroundSize(new BackgroundSize(Length.Percent(100), Length.Percent(100)))
+                : new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
+        }
+
+        /// <summary>取贴图宽高比；缺失时返回 1。</summary>
+        public static float TextureAspect(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return 1f;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            return tex == null || tex.height == 0 ? 1f : (float)tex.width / tex.height;
+        }
+
+        private static void ApplyTexture(VisualElement e, string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return;
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null)
+            {
+                Debug.LogWarning("[Ui] 缺少贴图 Resources/" + resourcePath);
+                return;
+            }
+
+            e.style.backgroundImage = new StyleBackground(tex);
+            e.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
         }
 
         /// <summary>
