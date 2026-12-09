@@ -9,6 +9,7 @@
 | `slice_menu_assets.py` | 菜单 UI 第一批 | `Resources/UI/menu/` + `Resources/menu-icons/` | 22 |
 | `slice_editor_assets.py` | 编辑器 UI | `Resources/UI/editor/` | 48 |
 | `slice_menu_icons_assets.py` | 菜单图标与底盒 | `Resources/UI/menu/` + `Resources/menu-icons/` | 25 |
+| `slice_my_panel_assets.py` | 「我的」面板 | `Resources/UI/my-panel/` | 15 |
 
 ## 怎么跑
 
@@ -140,3 +141,39 @@ UI 代码按 `Resources.Load<Texture2D>("menu-icons/" + key)` 取图并染色，
 文字里的空格（`切换皮肤（下一套）` 中间的空格）、括号、1px 阴影碎片都不会被误拆。
 实测四行都能正确分组（8 / 6 / 1 / 4 / 6），`item_*_active` 行里那个 1px 的阴影碎片
 会被并进相邻组，不会单独成块。
+
+
+---
+
+## 第四张表：「我的」面板（`slice_my_panel_assets.py`）
+
+产物在 `Assets/_Project/Resources/UI/my-panel/`，15 个：
+
+| 组 | 文件 |
+|---|---|
+| 图形与图标 3 | avatar_my_circle（圆形头像）/ icon_settings（齿轮）/ icon_collapse（收起箭头） |
+| 文字 5 | label_my / label_username / label_settings / label_collapse_window / label_version |
+| 按钮 4 | btn_settings_bg / btn_collapse_bg（空底）/ btn_settings_full / btn_collapse_full（含图标文字） |
+| 面板 3 | panel_my_empty / panel_my_with_shadow / panel_my_reference（完整参考） |
+
+### 这张表的坑：版本号和标签纵向重叠
+
+原脚本假设「主文字行」和「版本号行」是两个独立行带，但实测：
+
+```
+我的     y=698-737
+设置     y=699-737
+收起窗口  y=698-737
+Denia   y=681-714  +  y=730-756（Denia-md v4.0）
+```
+
+版本号（730-756）和标签（698-737）**纵向重叠**，按行切会互相污染；而整行投影里
+681-756 之间没有一行是全空的，所以连行带都分不开。
+
+改成：**先按列分组，再在每列里取「最高的文字块」当标签，剩下的块当版本号**。
+Denia 那一列最高块是 681-714（标签），剩余 730-756（版本号），自动分开，不写死行号。
+
+### 面板阴影
+
+`panel_my_with_shadow` 比 `panel_my_empty` 多出约 2.6 万个半透明像素（柔和外投影），
+在缩略图上几乎看不出来，但合成时是有效的。别把它当空图删掉。
