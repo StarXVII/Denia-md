@@ -6,8 +6,9 @@
 
 | 脚本 | 素材表 | 产物 | 数量 |
 |---|---|---|---|
-| `slice_menu_assets.py` | 菜单 UI（2304×1728） | `Resources/UI/menu/` + `Resources/menu-icons/` | 22 |
-| `slice_editor_assets.py` | 编辑器 UI（2304×1728） | `Resources/UI/editor/` | 48 |
+| `slice_menu_assets.py` | 菜单 UI 第一批 | `Resources/UI/menu/` + `Resources/menu-icons/` | 22 |
+| `slice_editor_assets.py` | 编辑器 UI | `Resources/UI/editor/` | 48 |
+| `slice_menu_icons_assets.py` | 菜单图标与底盒 | `Resources/UI/menu/` + `Resources/menu-icons/` | 25 |
 
 ## 怎么跑
 
@@ -104,3 +105,38 @@ UI 代码按 `Resources.Load<Texture2D>("menu-icons/" + key)` 取图并染色，
 - 这批素材是**带颜色的成品图**（字形是深藏青、按钮是粉/灰实色、文字是彩色），
   直接当图片用，不要像 `menu-icons/` 那样再 tint。
 - `deco_window_dots.png` 与第一张表里的同名文件内容一致，两个目录各留一份。
+
+---
+
+## 第三张表：菜单图标与底盒（`slice_menu_icons_assets.py`）
+
+产物并入 `Resources/UI/menu/`（与第一批同目录，无命名冲突），共 25 个：
+
+| 行 | 内容 | 文件 |
+|---|---|---|
+| 0 | 菜单图标 8 | icon_undo / redo / search / sidebar_left / sidebar_right / palette / info / deco_sparkles_pink |
+| 1 | 菜单文字 6 | label_undo / redo / find / toggle_left / toggle_right / switch_theme |
+| 2 | 菜单文字 1 | label_about_denia_md |
+| 3 | 高亮菜单项 4 | item_undo_active / toggle_left_active / about_active / active_bg |
+| 4 | 菜单底盒 6 | menu_box_3item_{bg,shadow,with_shadow} / menu_box_1item_{bg,shadow,with_shadow} |
+
+同时补齐了 `menu-icons/` 里原先缺的 7 个 key：
+
+| key | 来源 | 用在哪 |
+|---|---|---|
+| undo | icon_undo | 编辑 › 撤销 |
+| redo | icon_redo | 编辑 › 重做 |
+| search | icon_search | 编辑 › 查找 |
+| pane | icon_sidebar_left | 视图 › 切换左栏 |
+| pane2 | icon_sidebar_right | 视图 › 切换右栏 |
+| skin | icon_palette | 视图 › 切换皮肤 |
+| info | icon_info | 帮助 › 关于 |
+
+**至此菜单 13 个 key 全部有图标了。**
+
+### 本表的切分方式
+
+这张表用的是「按最大的 N-1 个间隙切分」而不是固定膨胀距离，更稳：
+文字里的空格（`切换皮肤（下一套）` 中间的空格）、括号、1px 阴影碎片都不会被误拆。
+实测四行都能正确分组（8 / 6 / 1 / 4 / 6），`item_*_active` 行里那个 1px 的阴影碎片
+会被并进相邻组，不会单独成块。
