@@ -372,7 +372,9 @@ namespace DeniaMd.Shell
 
             // 容器底与选中胶囊都换成素材；胶囊尺寸跟着选中项走，所以用 Contain 自适应
             // 分段容器要跟着内容宽度走，等比缩放会短于内容、把最后一项切掉
-            Ui.SetBackground(_modeSwitch, "UI/editor/btn_split_toggle", stretch: true);
+            // 容器底图不用素材：btn_split_toggle 铺上去会在分段项之间渲染出一条
+            // 3px 的竖条（对照实验确认过，去掉即消失），而容器本身的白底 + 细描边
+            // 已经由 SkinBinder.ApplySegment 画好，视觉上不需要这张图。
             Ui.SetBackground(_modeSwitch.Indicator, "UI/editor/btn_pill_active");
             _modeSwitch.SelectionChanged += OnModeChanged;
             _modeSwitch.Select(0, false);
