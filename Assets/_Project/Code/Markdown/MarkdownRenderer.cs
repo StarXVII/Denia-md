@@ -58,6 +58,8 @@ namespace DeniaMd.Markdown
         public MarkdownRenderResult Render(string markdown)
         {
             _seenSlugs.Clear();
+            _skippedHeroHeading = false;
+            _skippedHeroQuote = false;
 
             var result = new MarkdownRenderResult
             {
@@ -122,6 +124,13 @@ namespace DeniaMd.Markdown
 
                 case QuoteBlock quote:
                 {
+                    // 首个引用块已由封套呈现为副标题，正文里跳过避免重复
+                    if (_options.SkipFirstHeading && !_skippedHeroQuote)
+                    {
+                        _skippedHeroQuote = true;
+                        return null;
+                    }
+
                     var container = new VisualElement();
                     container.AddToClassList("mm-md-quote");
                     container.style.marginTop = _t.SpacingS;
@@ -163,9 +172,11 @@ namespace DeniaMd.Markdown
         }
 
         private bool _skippedHeroHeading;
+        private bool _skippedHeroQuote;
 
         private VisualElement RenderHeading(HeadingBlock heading, MarkdownRenderResult result)
         {
+            result.HeadingCount++;
             var text = MarkdownService.GetPlainText(heading).Trim();
 
             if (_options.SkipFirstHeading && !_skippedHeroHeading && heading.Level == 1)
@@ -180,10 +191,34 @@ namespace DeniaMd.Markdown
             label.name = "anchor:" + slug;
             label.selection.isSelectable = true;
 
-            result.Anchors[slug] = label;
-            result.HeadingCount++;
+            // 标题里的行内代码渲染成独立徽记（白底细框小胶囊），不混进标题文字
+            VisualElement element = label;
+            var codes = new List<string>();
+            if (heading.Inline != null)
+                foreach (var inline in heading.Inline.Descendants())
+                    if (inline is CodeInline code) codes.Add(code.Content.ToString());
 
-            return label;
+            if (codes.Count > 0)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("mm-md-hrow");
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.Add(label);
+                foreach (var content in codes)
+                {
+                    var badge = new Label(content);
+                    badge.AddToClassList("mm-md-badge");
+                    badge.style.marginLeft = 10;
+                    badge.style.flexShrink = 0;
+                    row.Add(badge);
+                }
+                element = row;
+            }
+
+            result.Anchors[slug] = element;
+
+            return element;
         }
 
         private readonly Dictionary<string, int> _seenSlugs = new Dictionary<string, int>();
@@ -191,6 +226,14 @@ namespace DeniaMd.Markdown
 
         private VisualElement RenderParagraph(ParagraphBlock paragraph)
         {
+            if (HasChipInlines(paragraph.Inline))
+            {
+                var runs = RenderInlineRuns(paragraph.Inline, "mm-md-p");
+                runs.style.marginTop = 0;
+                runs.style.marginBottom = _t.SpacingM;
+                return runs;
+            }
+
             var label = new Label(RenderInlines(paragraph.Inline));
             label.AddToClassList("mm-md-p");
             label.enableRichText = true;
@@ -200,44 +243,268 @@ namespace DeniaMd.Markdown
             return label;
         }
 
+        /// <summary>是否含需要真实底色的行内片（行内代码 / ==高亮==）。</summary>
+        private static bool HasChipInlines(ContainerInline container)
+        {
+            if (container == null) return false;
+            foreach (var d in container.Descendants())
+            {
+                if (d is CodeInline) return true;
+                if (d is EmphasisInline em && em.DelimiterChar == '=' && em.DelimiterCount >= 2) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 把行内内容拆成 run 元素横排（flex-wrap 换行）。
+        /// 行内代码与高亮的底色用真实元素背景：此版本引擎的 &lt;mark&gt; 富文本底色块位置/高度不可靠。
+        /// </summary>
+        private VisualElement RenderInlineRuns(ContainerInline container, string rowClass)
+        {
+            var row = new VisualElement();
+            row.AddToClassList(rowClass);
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.flexWrap = Wrap.Wrap;
+            row.style.alignItems = Align.FlexStart;
+            var pending = string.Empty;
+            Label lastPlain = null;
+            if (container != null)
+                foreach (var inline in container) AppendRun(row, inline, ref pending, ref lastPlain);
+            if (pending.Length > 0)
+            {
+                if (lastPlain != null && row[row.childCount - 1] == lastPlain) lastPlain.text += pending;
+                else
+                {
+                    var l = new Label(pending);
+                    l.AddToClassList("mm-md-run");
+                    row.Add(l);
+                }
+            }
+            return row;
+        }
+
+        /// <summary>CJK 标点独立成 run 会失去排版挤压、两侧露出全角留白，故并入相邻文本 run。</summary>
+        private static bool IsPunctChunk(string s)
+        {
+            foreach (var ch in s)
+                if ("、。，；：！？…—·）」』】〉》".IndexOf(ch) < 0) return false;
+            return s.Length > 0;
+        }
+
+        private void AppendRun(VisualElement row, Inline inline, ref string pending, ref Label lastPlain)
+        {
+            switch (inline)
+            {
+                case CodeInline code:
+                {
+                    FlushPunct(row, ref pending);
+                    var chip = new Label(code.Content.ToString());
+                    chip.AddToClassList("mm-md-run");
+                    chip.style.backgroundColor = ColorUtil.WithAlpha(ColorUtil.Mix(_t.SurfaceLight, _t.InkDark, 0.09f), 0.6f);
+                    chip.style.color = _t.InkDark;
+                    chip.style.borderTopLeftRadius = 4;
+                    chip.style.borderTopRightRadius = 4;
+                    chip.style.borderBottomLeftRadius = 4;
+                    chip.style.borderBottomRightRadius = 4;
+                    chip.style.paddingLeft = 4;
+                    chip.style.paddingRight = 4;
+                    chip.style.flexShrink = 0;
+                    TightenPunctBoundary(row, chip, chip.text);
+                    row.Add(chip);
+                    break;
+                }
+
+                case EmphasisInline em when em.DelimiterChar == '=' && em.DelimiterCount >= 2:
+                {
+                    FlushPunct(row, ref pending);
+                    var hl = new Label(RenderInlines(em));
+                    hl.AddToClassList("mm-md-run");
+                    hl.enableRichText = true;
+                    // color-lint:ignore 荧光笔语义色，不属于设计令牌
+                    hl.style.backgroundColor = ColorUtil.WithAlpha(ColorUtil.Parse("#FFD966", new Color(1f, 0.85f, 0.4f)), 0.5f);
+                    hl.style.paddingLeft = 2;
+                    hl.style.paddingRight = 2;
+                    hl.style.flexShrink = 0;
+                    TightenPunctBoundary(row, hl, hl.text);
+                    row.Add(hl);
+                    break;
+                }
+
+                case LiteralInline literal:
+                    foreach (var chunk in SplitChunks(literal.Content.ToString()))
+                    {
+                        if (IsPunctChunk(chunk))
+                        {
+                            // 并入前一个文本 run 尾部：单 Label 内标点间距才自然（跨 Label 边界引擎会加留白）
+                            if (lastPlain != null && row.childCount > 0 && row[row.childCount - 1] == lastPlain)
+                                lastPlain.text += chunk;
+                            else pending += chunk;
+                            continue;
+                        }
+                        var l = new Label(pending + chunk);
+                        pending = string.Empty;
+                        l.AddToClassList("mm-md-run");
+                        TightenPunctBoundary(row, l, l.text);
+                        row.Add(l);
+                        lastPlain = l;
+                    }
+                    break;
+
+                case ContainerInline nested when HasChipInlines(nested):
+                    foreach (var child in nested) AppendRun(row, child, ref pending, ref lastPlain);
+                    break;
+
+                default:
+                {
+                    var sb = new StringBuilder();
+                    AppendInline(sb, inline);
+                    var l = new Label(pending + sb);
+                    pending = string.Empty;
+                    l.AddToClassList("mm-md-run");
+                    l.enableRichText = true;
+                    TightenPunctBoundary(row, l, l.text);
+                    row.Add(l);
+                    lastPlain = l;
+                    break;
+                }
+            }
+        }
+
+        private void FlushPunct(VisualElement row, ref string pending)
+        {
+            if (pending.Length == 0) return;
+            var l = new Label(pending);
+            l.AddToClassList("mm-md-run");
+            TightenPunctBoundary(row, l, pending);
+            row.Add(l);
+            pending = string.Empty;
+        }
+
+        /// <summary>
+        /// 引擎在 flex 子盒边界附加约 0.6em 留白，标点跨盒时两侧露白、与单 Label 排版不一致。
+        /// 边界任一侧是标点时把后盒左移抵消（只动 margin 不动宽度，避免文本盒被压缩裁切）。
+        /// </summary>
+        private void TightenPunctBoundary(VisualElement row, VisualElement add, string text)
+        {
+            if (row.childCount == 0) return;
+            var prev = row[row.childCount - 1] as Label;
+            var prevEndsPunct = prev != null && prev.text.Length > 0 &&
+                                IsPunctChunk(prev.text[prev.text.Length - 1].ToString());
+            var startsPunct = text.Length > 0 && IsPunctChunk(text[0].ToString());
+            if (startsPunct || prevEndsPunct) add.style.marginLeft = -_t.BodySize * 0.6f;
+        }
+
+        /// <summary>按空格拆块供 flex 换行；中文保持整块（块内 Label 自行换行）。</summary>
+        private static IEnumerable<string> SplitChunks(string s)
+        {
+            var sb = new StringBuilder();
+            foreach (var ch in s)
+            {
+                if (ch == ' ')
+                {
+                    if (sb.Length > 0) { yield return sb.ToString(); sb.Clear(); }
+                    yield return " ";
+                }
+                else sb.Append(ch);
+            }
+            if (sb.Length > 0) yield return sb.ToString();
+        }
+
         private VisualElement RenderList(ListBlock list, MarkdownRenderResult result)
         {
             var container = new VisualElement();
             container.style.flexDirection = FlexDirection.Column;
-            container.style.marginBottom = _t.SpacingM;
+            container.style.marginBottom = 6;
 
             var index = 1;
             foreach (var item in list)
             {
                 if (item is not ListItemBlock listItem) continue;
 
-                // 一级用实心圆点，嵌套层用空心圆点，颜色都来自令牌
-                var bullet = list.IsOrdered
-                    ? index + "."
-                    : (_listDepth > 1 ? "◦" : "•");
-                var markerColor = _listDepth > 1 ? _t.EnvTint : _t.Accent;
-                var marker = $"<color={ColorUtil.ToRichText(markerColor)}>{Escape(bullet)}</color>";
+                // 一级用实心圆点，嵌套层用空心圆点，颜色与正文同源（样例图为深色圆点）
+                var markerColor = ColorUtil.WithAlpha(_t.InkDark, _listDepth > 1 ? 0.6f : 1f);
 
                 foreach (var child in listItem)
                 {
                     if (child is ParagraphBlock p)
                     {
-                        // 单项一个 Label + <indent> 悬挂缩进：换行后能与文字对齐，
-                        // 且整段可选中复制（拆成多个元素就做不到）。
-                        var body = RenderInlines(p.Inline);
-                        var label = new Label($"<indent=1.5em>{marker} {body}</indent>");
-                        label.AddToClassList("mm-md-li");
-                        label.enableRichText = true;
-                        label.style.whiteSpace = WhiteSpace.Normal;
-                        label.style.marginTop = 0;
-                        label.style.marginBottom = 2;
-                        container.Add(label);
+                        // 圆点/序号是独立元素：点径与行距不受字体度量影响，正文仍整段可选中复制
+                        VisualElement bodyEl;
+                        if (HasChipInlines(p.Inline))
+                        {
+                            bodyEl = RenderInlineRuns(p.Inline, "mm-md-runrow");
+                        }
+                        else
+                        {
+                            var label = new Label(RenderInlines(p.Inline));
+                            label.AddToClassList("mm-md-li");
+                            label.enableRichText = true;
+                            label.style.whiteSpace = WhiteSpace.Normal;
+                            bodyEl = label;
+                        }
+                        bodyEl.style.flexGrow = 1;
+                        // 字体默认行盒约 30px，样例图行距约 24px；此版本无 lineHeight 样式，用负外边距收紧
+                        bodyEl.style.marginTop = -7;
+                        bodyEl.style.marginBottom = 0;
+
+                        var row = new VisualElement();
+                        row.style.flexDirection = FlexDirection.Row;
+                        row.style.marginBottom = 1;
+
+                        if (list.IsOrdered)
+                        {
+                            var num = new Label(index + ".");
+                            num.AddToClassList("mm-md-li__num");
+                            num.style.width = 20;
+                            num.style.flexShrink = 0;
+                            num.style.fontSize = _t.BodySize;
+                            num.style.marginTop = -7;
+                            num.style.color = markerColor;
+                            row.Add(num);
+                        }
+                        else
+                        {
+                            var dot = new VisualElement();
+                            dot.AddToClassList("mm-md-li__dot");
+                            var nested = _listDepth > 1;
+                            dot.style.width = nested ? 6 : 5;
+                            dot.style.height = nested ? 6 : 5;
+                            dot.style.flexShrink = 0;
+                            dot.style.marginTop = nested ? 5 : 6;
+                            dot.style.marginRight = 10;
+                            dot.style.borderTopLeftRadius = 999;
+                            dot.style.borderTopRightRadius = 999;
+                            dot.style.borderBottomLeftRadius = 999;
+                            dot.style.borderBottomRightRadius = 999;
+                            if (nested)
+                            {
+                                dot.style.backgroundColor = Color.clear;
+                                dot.style.borderTopWidth = 1.5f;
+                                dot.style.borderBottomWidth = 1.5f;
+                                dot.style.borderLeftWidth = 1.5f;
+                                dot.style.borderRightWidth = 1.5f;
+                                dot.style.borderTopColor = markerColor;
+                                dot.style.borderBottomColor = markerColor;
+                                dot.style.borderLeftColor = markerColor;
+                                dot.style.borderRightColor = markerColor;
+                            }
+                            else
+                            {
+                                dot.style.backgroundColor = markerColor;
+                            }
+                            row.Add(dot);
+                        }
+
+                        row.Add(bodyEl);
+                        container.Add(row);
                     }
                     else
                     {
                         var nested = RenderBlock(child, result);
                         if (nested == null) continue;
                         nested.style.marginLeft = _t.SpacingL;
+                        nested.style.marginTop = 0;
+                        nested.style.marginBottom = 2;
                         container.Add(nested);
                     }
                 }
@@ -272,7 +539,21 @@ namespace DeniaMd.Markdown
                     if (cellObj is not TableCell cell) continue;
 
                     var text = ExtractCellText(cell);
-                    var label = new Label(text);
+                    ContainerInline cellInline = null;
+                    foreach (var child in cell)
+                        if (child is ParagraphBlock cp) { cellInline = cp.Inline; break; }
+
+                    VisualElement label;
+                    if (HasChipInlines(cellInline))
+                    {
+                        label = RenderInlineRuns(cellInline, isHeader ? "mm-md-th" : "mm-md-td");
+                    }
+                    else
+                    {
+                        var cellLabel = new Label(text);
+                        cellLabel.enableRichText = true;
+                        label = cellLabel;
+                    }
                     label.AddToClassList(isHeader ? "mm-md-th" : "mm-md-td");
                     if (!isHeader && rowIndex % 2 == 1) label.AddToClassList("mm-md-td--odd");
                     label.style.flexGrow = 1;
@@ -366,7 +647,8 @@ namespace DeniaMd.Markdown
                     break;
 
                 case CodeInline code:
-                    sb.Append($"<color={ColorUtil.ToRichText(_t.InkDark)}><mspace=0.6em>{Escape(code.Content)}</mspace></color>");
+                    // 深层嵌套兜底：纯文本（底色片由 RenderInlineRuns 负责）
+                    sb.Append(Escape(code.Content));
                     break;
 
                 case EmphasisInline emphasis:
@@ -423,9 +705,9 @@ namespace DeniaMd.Markdown
 
             if (delim == '=' && count >= 2)
             {
-                // ==高亮== → 半透明强调色覆盖（规范要求 mark 必须半透明才能透出文字）
-                open = $"<mark={ColorUtil.ToRichText(ColorUtil.WithAlpha(_t.Accent, 0.35f))}>";
-                close = "</mark>";
+                // ==高亮== 的底色由 RenderInlineRuns 的真实元素承担；深层嵌套兜底仅保留文字
+                open = string.Empty;
+                close = string.Empty;
             }
             else if (delim == '~' && count >= 2)
             {

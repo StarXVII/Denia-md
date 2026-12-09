@@ -35,6 +35,7 @@ namespace DeniaMd.Theme
         public int RadiusInput { get; private set; }
         public int RadiusCard { get; private set; }
         public int RadiusButton { get; private set; }
+        public int RadiusAction { get; private set; }
         public int RadiusModal { get; private set; }
         public int RadiusPill { get; private set; }
         public int RadiusSegment { get; private set; }
@@ -131,10 +132,11 @@ namespace DeniaMd.Theme
                 RadiusXs = m.radius?.xs ?? 6,
                 RadiusInput = m.radius?.input ?? 12,
                 RadiusCard = m.radius?.card ?? 16,
-                RadiusButton = m.radius?.button ?? 18,
+                RadiusButton = m.radius?.button ?? 10,
+                RadiusAction = m.radius?.action ?? 13,
                 RadiusModal = m.radius?.modal ?? 24,
                 RadiusPill = m.radius?.pill ?? 999,
-                RadiusSegment = m.radius?.segment ?? 14,
+                RadiusSegment = m.radius?.segment ?? 15,
 
                 StrokeHair = m.stroke?.hair ?? 1f,
                 StrokeIcon = m.stroke?.icon ?? 1.5f,
@@ -150,8 +152,8 @@ namespace DeniaMd.Theme
                 SpacingXl = m.spacing?.xl ?? 24,
             };
 
-            // 没有底图时蒙版必须透明，否则纯色皮肤会被盖上一层浅色，侧栏变得又亮又糊
-            if (tokens.SidebarLeft == null && tokens.SidebarRight == null)
+            // 没有任何底图时蒙版必须透明，否则纯色皮肤会被盖上一层浅色，侧栏变得又亮又糊
+            if (tokens.SidebarLeft == null && tokens.SidebarRight == null && tokens.WindowBackground == null)
                 tokens.Overlay = Color.clear;
 
             tokens.Warnings = warnings.ToArray();
@@ -160,6 +162,20 @@ namespace DeniaMd.Theme
 
         /// <summary>无需皮肤文件的兜底实例（字体为 null，由调用方决定）。</summary>
         public static SkinTokens Default => FromManifest(SkinManifest.CreateDefault(), null);
+
+        /// <summary>预览缩放：只放大字号，调色盘/度量/装饰保持原样。</summary>
+        public SkinTokens Scaled(float factor)
+        {
+            var c = (SkinTokens)MemberwiseClone();
+            c.H1 = Mathf.RoundToInt(H1 * factor);
+            c.H2 = Mathf.RoundToInt(H2 * factor);
+            c.H3 = Mathf.RoundToInt(H3 * factor);
+            c.H4 = Mathf.RoundToInt(H4 * factor);
+            c.BodySize = Mathf.RoundToInt(BodySize * factor);
+            c.Caption = Mathf.RoundToInt(Caption * factor);
+            c.CodeSize = Mathf.RoundToInt(CodeSize * factor);
+            return c;
+        }
     }
 
     /// <summary>字体解析抽象：编辑期从 Resources 加载，测试期可返回 null。</summary>

@@ -78,3 +78,9 @@ appsettings.*.local.json
 
 # 用户文档样本若含隐私内容，放这里（不入库）
 /[Ss]amples/private/
+
+# ===== 美术工作目录的中间产物 =====
+# Art/ 保留源图与切割脚本，但版本截图、中间裁切和构建日志不入库
+/Art/shot-*.png
+/Art/crop-*.png
+/Art/*.log

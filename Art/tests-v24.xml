@@ -1,0 +1,513 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="75" result="Passed" total="75" passed="75" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:01Z" duration="0.9918706">
+  <test-suite type="TestSuite" id="1000" name="Denia-md" fullname="Denia-md" runstate="Runnable" testcasecount="75" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:01Z" duration="0.991871" total="75" passed="75" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1089" name="DeniaMd.Tests.dll" fullname="D:/clone/Denia-md/Library/ScriptAssemblies/DeniaMd.Tests.dll" runstate="Runnable" testcasecount="75" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:01Z" duration="0.986709" total="75" passed="75" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="33168" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1090" name="DeniaMd" fullname="DeniaMd" runstate="Runnable" testcasecount="75" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:01Z" duration="0.986240" total="75" passed="75" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1091" name="Tests" fullname="DeniaMd.Tests" runstate="Runnable" testcasecount="75" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:01Z" duration="0.985777" total="75" passed="75" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1011" name="ColorUtilTests" fullname="DeniaMd.Tests.ColorUtilTests" classname="DeniaMd.Tests.ColorUtilTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.017147" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1017" name="富文本颜色格式为八位十六进制" fullname="DeniaMd.Tests.ColorUtilTests.富文本颜色格式为八位十六进制" methodname="富文本颜色格式为八位十六进制" classname="DeniaMd.Tests.ColorUtilTests" runstate="Runnable" seed="903080686" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.006987" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1016" name="对比度计算符合WCAG" fullname="DeniaMd.Tests.ColorUtilTests.对比度计算符合WCAG" methodname="对比度计算符合WCAG" classname="DeniaMd.Tests.ColorUtilTests" runstate="Runnable" seed="866353160" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.000821" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1014" name="解析rgba" fullname="DeniaMd.Tests.ColorUtilTests.解析rgba" methodname="解析rgba" classname="DeniaMd.Tests.ColorUtilTests" runstate="Runnable" seed="1054003764" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.000450" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1013" name="解析三位简写" fullname="DeniaMd.Tests.ColorUtilTests.解析三位简写" methodname="解析三位简写" classname="DeniaMd.Tests.ColorUtilTests" runstate="Runnable" seed="459671486" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.000504" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1012" name="解析十六进制" fullname="DeniaMd.Tests.ColorUtilTests.解析十六进制" methodname="解析十六进制" classname="DeniaMd.Tests.ColorUtilTests" runstate="Runnable" seed="1019198150" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.000091" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1015" name="非法输入返回false且不抛异常" fullname="DeniaMd.Tests.ColorUtilTests.非法输入返回false且不抛异常" methodname="非法输入返回false且不抛异常" classname="DeniaMd.Tests.ColorUtilTests" runstate="Runnable" seed="256244971" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.001090" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1049" name="DocumentSourceTests" fullname="DeniaMd.Tests.DocumentSourceTests" classname="DeniaMd.Tests.DocumentSourceTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:01Z" duration="0.783927" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1053" name="不存在的文件_Exists为false_但可创建" fullname="DeniaMd.Tests.DocumentSourceTests.不存在的文件_Exists为false_但可创建" methodname="不存在的文件_Exists为false_但可创建" classname="DeniaMd.Tests.DocumentSourceTests" runstate="Runnable" seed="414967659" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.009626" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1051" name="写入覆盖原内容" fullname="DeniaMd.Tests.DocumentSourceTests.写入覆盖原内容" methodname="写入覆盖原内容" classname="DeniaMd.Tests.DocumentSourceTests" runstate="Runnable" seed="1539724371" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:00Z" duration="0.001711" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1052" name="外部修改会触发Changed事件" fullname="DeniaMd.Tests.DocumentSourceTests.外部修改会触发Changed事件" methodname="外部修改会触发Changed事件" classname="DeniaMd.Tests.DocumentSourceTests" runstate="Runnable" seed="581677994" result="Passed" start-time="2026-12-08 13:40:00Z" end-time="2026-12-08 13:40:01Z" duration="0.766575" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1054" name="空路径抛出异常" fullname="DeniaMd.Tests.DocumentSourceTests.空路径抛出异常" methodname="空路径抛出异常" classname="DeniaMd.Tests.DocumentSourceTests" runstate="Runnable" seed="198546614" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.002420" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1050" name="读出的内容与写入一致" fullname="DeniaMd.Tests.DocumentSourceTests.读出的内容与写入一致" methodname="读出的内容与写入一致" classname="DeniaMd.Tests.DocumentSourceTests" runstate="Runnable" seed="1987902268" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.002220" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1001" name="EditorModelTests" fullname="DeniaMd.Tests.EditorModelTests" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.003617" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1010" name="Changed事件在每次变更时触发" fullname="DeniaMd.Tests.EditorModelTests.Changed事件在每次变更时触发" methodname="Changed事件在每次变更时触发" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="1148958323" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001452" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1003" name="修改后变脏_保存后变干净" fullname="DeniaMd.Tests.EditorModelTests.修改后变脏_保存后变干净" methodname="修改后变脏_保存后变干净" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="1547501548" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000090" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1008" name="内容未变时不产生撤销步" fullname="DeniaMd.Tests.EditorModelTests.内容未变时不产生撤销步" methodname="内容未变时不产生撤销步" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="1360521450" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000054" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1005" name="撤销与重做往返" fullname="DeniaMd.Tests.EditorModelTests.撤销与重做往返" methodname="撤销与重做往返" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="1407524836" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000225" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1006" name="撤销后再编辑会清空重做栈" fullname="DeniaMd.Tests.EditorModelTests.撤销后再编辑会清空重做栈" methodname="撤销后再编辑会清空重做栈" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="475067518" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000089" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1009" name="撤销栈深度受限不会无限增长" fullname="DeniaMd.Tests.EditorModelTests.撤销栈深度受限不会无限增长" methodname="撤销栈深度受限不会无限增长" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="309850969" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000370" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1004" name="改回原样也算不脏" fullname="DeniaMd.Tests.EditorModelTests.改回原样也算不脏" methodname="改回原样也算不脏" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="1048607294" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000059" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1002" name="载入后不脏" fullname="DeniaMd.Tests.EditorModelTests.载入后不脏" methodname="载入后不脏" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="1489844424" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000058" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1007" name="连续输入合并为一步撤销" fullname="DeniaMd.Tests.EditorModelTests.连续输入合并为一步撤销" methodname="连续输入合并为一步撤销" classname="DeniaMd.Tests.EditorModelTests" runstate="Runnable" seed="1570389064" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000071" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1043" name="MarkdownFileScannerTests" fullname="DeniaMd.Tests.MarkdownFileScannerTests" classname="DeniaMd.Tests.MarkdownFileScannerTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.005604" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1044" name="大小写扩展名都能识别" fullname="DeniaMd.Tests.MarkdownFileScannerTests.大小写扩展名都能识别" methodname="大小写扩展名都能识别" classname="DeniaMd.Tests.MarkdownFileScannerTests" runstate="Runnable" seed="1060841394" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000794" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1045" name="扫描只返回Markdown且排序稳定" fullname="DeniaMd.Tests.MarkdownFileScannerTests.扫描只返回Markdown且排序稳定" methodname="扫描只返回Markdown且排序稳定" classname="DeniaMd.Tests.MarkdownFileScannerTests" runstate="Runnable" seed="1735586990" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001817" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1046" name="递归扫描跳过node_modules" fullname="DeniaMd.Tests.MarkdownFileScannerTests.递归扫描跳过node_modules" methodname="递归扫描跳过node_modules" classname="DeniaMd.Tests.MarkdownFileScannerTests" runstate="Runnable" seed="705150161" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.002484" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1027" name="MarkdownRendererTests" fullname="DeniaMd.Tests.MarkdownRendererTests" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.089862" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1032" name="代码块带语言标签且高亮着色" fullname="DeniaMd.Tests.MarkdownRendererTests.代码块带语言标签且高亮着色" methodname="代码块带语言标签且高亮着色" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="466132210" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.051356" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1034" name="列表渲染出标记与内容" fullname="DeniaMd.Tests.MarkdownRendererTests.列表渲染出标记与内容" methodname="列表渲染出标记与内容" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="1161146555" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.010146" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1029" name="大纲与渲染结果一致" fullname="DeniaMd.Tests.MarkdownRendererTests.大纲与渲染结果一致" methodname="大纲与渲染结果一致" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="1767841293" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.014287" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1036" name="字数统计中文按字英文按词" fullname="DeniaMd.Tests.MarkdownRendererTests.字数统计中文按字英文按词" methodname="字数统计中文按字英文按词" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="1509372418" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000133" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1031" name="尖括号被转义避免破坏富文本" fullname="DeniaMd.Tests.MarkdownRendererTests.尖括号被转义避免破坏富文本" methodname="尖括号被转义避免破坏富文本" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="2069276502" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001967" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1035" name="引用与分割线生成对应元素" fullname="DeniaMd.Tests.MarkdownRendererTests.引用与分割线生成对应元素" methodname="引用与分割线生成对应元素" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="1367659220" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000975" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1028" name="标题生成锚点且可定位" fullname="DeniaMd.Tests.MarkdownRendererTests.标题生成锚点且可定位" methodname="标题生成锚点且可定位" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="515358246" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000837" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1037" name="空文档不抛异常" fullname="DeniaMd.Tests.MarkdownRendererTests.空文档不抛异常" methodname="空文档不抛异常" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="106663336" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000231" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1030" name="行内强调与底色片" fullname="DeniaMd.Tests.MarkdownRendererTests.行内强调与底色片" methodname="行内强调与底色片" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="131454560" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.005123" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1033" name="表格渲染出表头与数据行" fullname="DeniaMd.Tests.MarkdownRendererTests.表格渲染出表头与数据行" methodname="表格渲染出表头与数据行" classname="DeniaMd.Tests.MarkdownRendererTests" runstate="Runnable" seed="714620383" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.003709" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1055" name="MarkdownTests" fullname="DeniaMd.Tests.MarkdownTests" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.004882" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1059" name="中文标题锚点保留汉字" fullname="DeniaMd.Tests.MarkdownTests.中文标题锚点保留汉字" methodname="中文标题锚点保留汉字" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" seed="1348579082" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000075" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1057" name="大纲层级结构正确" fullname="DeniaMd.Tests.MarkdownTests.大纲层级结构正确" methodname="大纲层级结构正确" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" seed="940759955" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000328" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1062" name="强调扩展生效" fullname="DeniaMd.Tests.MarkdownTests.强调扩展生效" methodname="强调扩展生效" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" seed="448936805" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000101" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1060" name="标题强调被拍平而内联代码不进大纲文本" fullname="DeniaMd.Tests.MarkdownTests.标题强调被拍平而内联代码不进大纲文本" methodname="标题强调被拍平而内联代码不进大纲文本" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" seed="1651718296" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000620" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1061" name="空文档返回空大纲" fullname="DeniaMd.Tests.MarkdownTests.空文档返回空大纲" methodname="空文档返回空大纲" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" seed="606064419" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000109" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1056" name="解析不抛异常且统计正确" fullname="DeniaMd.Tests.MarkdownTests.解析不抛异常且统计正确" methodname="解析不抛异常且统计正确" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" seed="1548561486" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000414" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1058" name="锚点id可读且唯一" fullname="DeniaMd.Tests.MarkdownTests.锚点id可读且唯一" methodname="锚点id可读且唯一" classname="DeniaMd.Tests.MarkdownTests" runstate="Runnable" seed="1555970081" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.002192" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1063" name="RedactorTests" fullname="DeniaMd.Tests.RedactorTests" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" testcasecount="11" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.003693" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1072" name="已知密钥即使换格式也擦除" fullname="DeniaMd.Tests.RedactorTests.已知密钥即使换格式也擦除" methodname="已知密钥即使换格式也擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="337446839" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001162" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1071" name="常见密钥格式都会被擦除" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001425" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1064" name="常见密钥格式都会被擦除(&quot;Authorization: Bearer sk-abcdef1234567890&quot;,&quot;sk-abcdef1234567890&quot;)" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除(&quot;Authorization: Bearer sk-abcdef1234567890&quot;,&quot;sk-abcdef1234567890&quot;)" methodname="常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="1940078105" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000542" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1065" name="常见密钥格式都会被擦除(&quot;api_key=super-secret-value&quot;,&quot;super-secret-value&quot;)" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除(&quot;api_key=super-secret-value&quot;,&quot;super-secret-value&quot;)" methodname="常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="922646803" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000248" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1066" name="常见密钥格式都会被擦除(&quot;{\&quot;apiKey\&quot;: \&quot;abcdef1234567890\&quot;}&quot;,&quot;abcdef1234567890&quot;)" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除(&quot;{\&quot;apiKey\&quot;: \&quot;abcdef1234567890\&quot;}&quot;,&quot;abcdef1234567890&quot;)" methodname="常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="1947022794" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000035" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1067" name="常见密钥格式都会被擦除(&quot;token: ghp_abcdefghijklmnop&quot;,&quot;ghp_abcdefghijklmnop&quot;)" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除(&quot;token: ghp_abcdefghijklmnop&quot;,&quot;ghp_abcdefghijklmnop&quot;)" methodname="常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="402306363" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000024" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1068" name="常见密钥格式都会被擦除(&quot;password=Hunter2Hunter2&quot;,&quot;Hunter2Hunter2&quot;)" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除(&quot;password=Hunter2Hunter2&quot;,&quot;Hunter2Hunter2&quot;)" methodname="常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="2138553280" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000024" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1069" name="常见密钥格式都会被擦除(&quot;blob 0123456789abcdef0123456789abcdef&quot;,&quot;0123456789abcdef0123456789abcdef&quot;)" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除(&quot;blob 0123456789abcdef0123456789abcdef&quot;,&quot;0123456789abcdef0123456789abcdef&quot;)" methodname="常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="1593303415" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000022" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1070" name="常见密钥格式都会被擦除(&quot;AKIAIOSFODNN7EXAMPLE&quot;,&quot;AKIAIOSFODNN7EXAMPLE&quot;)" fullname="DeniaMd.Tests.RedactorTests.常见密钥格式都会被擦除(&quot;AKIAIOSFODNN7EXAMPLE&quot;,&quot;AKIAIOSFODNN7EXAMPLE&quot;)" methodname="常见密钥格式都会被擦除" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="2060415789" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000037" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1073" name="普通文本不受影响" fullname="DeniaMd.Tests.RedactorTests.普通文本不受影响" methodname="普通文本不受影响" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="782152210" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000170" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1074" name="空值与null安全" fullname="DeniaMd.Tests.RedactorTests.空值与null安全" methodname="空值与null安全" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="1032371896" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000090" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1075" name="键值对保留键名便于排查" fullname="DeniaMd.Tests.RedactorTests.键值对保留键名便于排查" methodname="键值对保留键名便于排查" classname="DeniaMd.Tests.RedactorTests" runstate="Runnable" seed="2130726968" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000092" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1076" name="SecureLogTests" fullname="DeniaMd.Tests.SecureLogTests" classname="DeniaMd.Tests.SecureLogTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.033250" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1079" name="低于阈值的级别不写入" fullname="DeniaMd.Tests.SecureLogTests.低于阈值的级别不写入" methodname="低于阈值的级别不写入" classname="DeniaMd.Tests.SecureLogTests" runstate="Runnable" seed="1582325662" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.013016" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1077" name="写入的密钥不会落盘" fullname="DeniaMd.Tests.SecureLogTests.写入的密钥不会落盘" methodname="写入的密钥不会落盘" classname="DeniaMd.Tests.SecureLogTests" runstate="Runnable" seed="1745448060" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.012012" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1078" name="日志包含时间戳与级别" fullname="DeniaMd.Tests.SecureLogTests.日志包含时间戳与级别" methodname="日志包含时间戳与级别" classname="DeniaMd.Tests.SecureLogTests" runstate="Runnable" seed="419373663" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.006194" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1080" name="未初始化时不抛异常" fullname="DeniaMd.Tests.SecureLogTests.未初始化时不抛异常" methodname="未初始化时不抛异常" classname="DeniaMd.Tests.SecureLogTests" runstate="Runnable" seed="688971738" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001368" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1047" name="ShellMenuTests" fullname="DeniaMd.Tests.ShellMenuTests" classname="DeniaMd.Tests.ShellMenuTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.019321" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1048" name="菜单浮层包含条目图标与虚线分隔" fullname="DeniaMd.Tests.ShellMenuTests.菜单浮层包含条目图标与虚线分隔" methodname="菜单浮层包含条目图标与虚线分隔" classname="DeniaMd.Tests.ShellMenuTests" runstate="Runnable" seed="1053804370" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.018438" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1018" name="SkinTests" fullname="DeniaMd.Tests.SkinTests" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.004121" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1023" name="JSON往返一致" fullname="DeniaMd.Tests.SkinTests.JSON往返一致" methodname="JSON往返一致" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="1127328650" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000475" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1020" name="字号缩放只改字号不改调色盘" fullname="DeniaMd.Tests.SkinTests.字号缩放只改字号不改调色盘" methodname="字号缩放只改字号不改调色盘" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="2124139329" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000304" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1025" name="所有内置皮肤都通过校验" fullname="DeniaMd.Tests.SkinTests.所有内置皮肤都通过校验" methodname="所有内置皮肤都通过校验" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="498076309" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001584" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1026" name="校验器对默认皮肤通过" fullname="DeniaMd.Tests.SkinTests.校验器对默认皮肤通过" methodname="校验器对默认皮肤通过" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="2077757849" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000102" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1024" name="校验器能识别低对比度皮肤" fullname="DeniaMd.Tests.SkinTests.校验器能识别低对比度皮肤" methodname="校验器能识别低对比度皮肤" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="1731040524" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000248" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1021" name="缺字段的旧皮肤能加载并回退默认值" fullname="DeniaMd.Tests.SkinTests.缺字段的旧皮肤能加载并回退默认值" methodname="缺字段的旧皮肤能加载并回退默认值" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="1375548193" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000180" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1022" name="非法色值只产生警告不崩溃" fullname="DeniaMd.Tests.SkinTests.非法色值只产生警告不崩溃" methodname="非法色值只产生警告不崩溃" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="503315376" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000142" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1019" name="默认皮肤令牌齐全且对比度达标" fullname="DeniaMd.Tests.SkinTests.默认皮肤令牌齐全且对比度达标" methodname="默认皮肤令牌齐全且对比度达标" classname="DeniaMd.Tests.SkinTests" runstate="Runnable" seed="1577771711" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000181" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1081" name="StoragePathsTests" fullname="DeniaMd.Tests.StoragePathsTests" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.003438" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1088" name="EnsureCreated_真的建目录" fullname="DeniaMd.Tests.StoragePathsTests.EnsureCreated_真的建目录" methodname="EnsureCreated_真的建目录" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" seed="366219138" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.002066" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1085" name="Linux_优先使用_XDG_变量" fullname="DeniaMd.Tests.StoragePathsTests.Linux_优先使用_XDG_变量" methodname="Linux_优先使用_XDG_变量" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" seed="705164703" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000151" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1086" name="Linux_无_XDG_时回退到_dot_config" fullname="DeniaMd.Tests.StoragePathsTests.Linux_无_XDG_时回退到_dot_config" methodname="Linux_无_XDG_时回退到_dot_config" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" seed="1863785470" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000077" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1084" name="MacOS_使用_Application_Support_与_Caches" fullname="DeniaMd.Tests.StoragePathsTests.MacOS_使用_Application_Support_与_Caches" methodname="MacOS_使用_Application_Support_与_Caches" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" seed="2096439648" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000084" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1082" name="Windows_使用_APPDATA" fullname="DeniaMd.Tests.StoragePathsTests.Windows_使用_APPDATA" methodname="Windows_使用_APPDATA" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" seed="1604225244" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000118" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1083" name="Windows_缺_APPDATA_时回退到_Home" fullname="DeniaMd.Tests.StoragePathsTests.Windows_缺_APPDATA_时回退到_Home" methodname="Windows_缺_APPDATA_时回退到_Home" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" seed="1205880299" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000128" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1087" name="移动端必须提供沙盒根" fullname="DeniaMd.Tests.StoragePathsTests.移动端必须提供沙盒根" methodname="移动端必须提供沙盒根" classname="DeniaMd.Tests.StoragePathsTests" runstate="Runnable" seed="1291971439" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.000173" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1038" name="TextFileReaderTests" fullname="DeniaMd.Tests.TextFileReaderTests" classname="DeniaMd.Tests.TextFileReaderTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.015433" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1041" name="GBK文件不乱码" fullname="DeniaMd.Tests.TextFileReaderTests.GBK文件不乱码" methodname="GBK文件不乱码" classname="DeniaMd.Tests.TextFileReaderTests" runstate="Runnable" seed="469782266" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.004904" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1040" name="带BOM的UTF8剥离BOM" fullname="DeniaMd.Tests.TextFileReaderTests.带BOM的UTF8剥离BOM" methodname="带BOM的UTF8剥离BOM" classname="DeniaMd.Tests.TextFileReaderTests" runstate="Runnable" seed="743676559" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.007012" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1042" name="强制编码时跳过探测" fullname="DeniaMd.Tests.TextFileReaderTests.强制编码时跳过探测" methodname="强制编码时跳过探测" classname="DeniaMd.Tests.TextFileReaderTests" runstate="Runnable" seed="1950319111" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001577" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1039" name="无BOM的UTF8正确识别" fullname="DeniaMd.Tests.TextFileReaderTests.无BOM的UTF8正确识别" methodname="无BOM的UTF8正确识别" classname="DeniaMd.Tests.TextFileReaderTests" runstate="Runnable" seed="337193059" result="Passed" start-time="2026-12-08 13:40:01Z" end-time="2026-12-08 13:40:01Z" duration="0.001366" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: D:/clone/Denia-md/Art/tests-v24.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

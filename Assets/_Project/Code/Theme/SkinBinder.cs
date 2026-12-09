@@ -46,9 +46,10 @@ namespace DeniaMd.Theme
             if (e.ClassListContains("mm-sidebar__overlay")) e.style.backgroundColor = t.Overlay;
             if (e.ClassListContains("mm-avatar")) ApplyAvatar(e, t);
             if (e.ClassListContains("mm-sticker")) ApplySticker(e, t);
+            if (e.ClassListContains("mm-sticker-caption")) ApplyStickerCaption(e, t);
             if (e.ClassListContains("mm-hero")) ApplyHero(e, t);
             if (e.ClassListContains("mm-hero__scrim")) e.style.backgroundColor = t.HeroScrim;
-            if (e.ClassListContains("mm-hero__title")) ApplyFont(e, t.DisplayFont, 28, t.HeroTitleColor);
+            if (e.ClassListContains("mm-hero__title")) ApplyFont(e, t.DisplayFont, 32, t.HeroTitleColor);
             if (e.ClassListContains("mm-hero__subtitle"))
             {
                 e.style.backgroundColor = t.HeroSubtitleBg;
@@ -60,21 +61,58 @@ namespace DeniaMd.Theme
             if (e.ClassListContains("mm-badge-star")) ApplyBadgeStar(e, t);
             if (e.ClassListContains("mm-editor")) ApplyEditor(e, t);
             if (e.ClassListContains("mm-segment")) ApplySegment(e, t);
+            if (e.ClassListContains("mm-menu")) ApplyMenu(e, t);
+            if (e.ClassListContains("mm-shadow--a")) e.style.backgroundColor = ColorUtil.WithAlpha(t.InkDark, 0.05f);
+            if (e.ClassListContains("mm-shadow--b")) e.style.backgroundColor = ColorUtil.WithAlpha(t.InkDark, 0.08f);
+            if (e.ClassListContains("mm-shadow--c")) e.style.backgroundColor = ColorUtil.WithAlpha(t.InkDark, 0.11f);
+            if (e.ClassListContains("mm-shadow--d")) e.style.backgroundColor = ColorUtil.WithAlpha(t.InkDark, 0.15f);
+            if (e.ClassListContains("mm-shadow--e")) e.style.backgroundColor = ColorUtil.WithAlpha(t.InkDark, 0.20f);
+            if (e.ClassListContains("mm-menu__item")) ApplyMenuItem(e, t);
+            if (e.ClassListContains("mm-menu__label")) ApplyFont(e, t.BodyFont, t.BodySize - 1, t.InkDark);
+            if (e.ClassListContains("mm-menu__caret")) ApplyFont(e, t.BodyFont, 10, t.InkDark);
+            if (e.ClassListContains("mm-menu__icon")) ApplyMenuIcon(e, t);
+            if (e.ClassListContains("mm-menu__icon--accent")) e.style.unityBackgroundImageTintColor = t.Accent;
+            if (e.ClassListContains("mm-menu__sep")) ApplyMenuSep(e, t);
             if (e.ClassListContains("mm-segment__indicator")) ApplySegmentIndicator(e, t);
             if (e.ClassListContains("mm-segment__item")) ApplySegmentItem(e, t);
             if (e.ClassListContains("mm-segment__item--selected")) ApplySegmentItemSelected(e, t);
-            if (e.ClassListContains("mm-menubar")) ApplyBar(e, t, true);
             if (e.ClassListContains("mm-toolbar")) ApplyBar(e, t, true);
             if (e.ClassListContains("mm-statusbar")) ApplyBar(e, t, false);
             if (e.ClassListContains("mm-sidebar")) ApplySidebar(e, t);
             if (e.ClassListContains("mm-main")) ApplyMain(e, t);
             if (e.ClassListContains("mm-divider")) ApplyDivider(e, t);
+            if (e.ClassListContains("mm-search")) ApplySearch(e, t);
+            if (e.ClassListContains("mm-search__input")) ApplySearchInput(e, t);
+            if (e.ClassListContains("mm-search__placeholder")) ApplyFont(e, t.BodyFont, t.BodySize - 1, ColorUtil.WithAlpha(t.InkDark, 0.85f));
+            if (e.ClassListContains("mm-fold__head")) ApplyFoldHead(e, t);
+            if (e.ClassListContains("mm-fold__arrow")) ApplyFont(e, t.BodyFont, 10, ColorUtil.WithAlpha(t.InkDark, 0.8f));
+            if (e.ClassListContains("mm-fold__title"))
+            {
+                ApplyFont(e, t.BodyFont, t.BodySize - 1, t.InkDark);
+                e.style.unityFontStyleAndWeight = FontStyle.Bold;
+            }
+            if (e.ClassListContains("mm-icon-stroke"))
+            {
+                var stroke = ColorUtil.WithAlpha(t.InkDark, 0.9f);
+                SetBorder(e, t.StrokeIcon, stroke);
+                if (e.ClassListContains("mm-icon-open")) e.style.borderBottomWidth = 0;
+            }
+            if (e.ClassListContains("mm-icon-fill"))
+                e.style.backgroundColor = ColorUtil.WithAlpha(t.InkDark, 0.9f);
 
             // 按钮族（基础 → 变体，顺序不能反）
             if (e.ClassListContains("mm-btn")) ApplyButton(e, t);
             if (e.ClassListContains("mm-btn--primary")) ApplyButtonPrimary(e, t);
             if (e.ClassListContains("mm-btn--ghost")) ApplyButtonGhost(e, t);
             if (e.ClassListContains("mm-btn--icon")) ApplyButtonIcon(e, t);
+            if (e.ClassListContains("mm-btn--menu")) ApplyButtonMenu(e, t);
+            if (e.ClassListContains("mm-btn--menu--open")) ApplyButtonMenuOpen(e, t);
+            if (e.ClassListContains("mm-btn--menu--dim")) ApplyButtonMenuDim(e, t);
+            if (e.ClassListContains("mm-btn__text"))
+            {
+                ApplyFont(e, t.BodyFont, t.Caption + 1, t.InkDark);
+                e.style.unityFontStyleAndWeight = FontStyle.Bold;
+            }
             if (e.ClassListContains("mm-btn--small")) ApplyButtonSmall(e, t);
 
             if (e.ClassListContains("mm-pill")) ApplyPill(e, t);
@@ -84,7 +122,6 @@ namespace DeniaMd.Theme
             if (e.ClassListContains("mm-progress")) ApplyProgress(e, t);
             if (e.ClassListContains("mm-progress__fill")) ApplyProgressFill(e, t);
             if (e.ClassListContains("mm-scroll")) ApplyScroll(e, t);
-            if (e.ClassListContains("mm-foldout")) ApplyFoldout(e, t);
             if (e.ClassListContains("mm-listitem")) ApplyListItem(e, t);
             if (e.ClassListContains("mm-listitem--active")) ApplyListItemActive(e, t);
             if (e.ClassListContains("mm-badge")) ApplyBadge(e, t);
@@ -93,6 +130,7 @@ namespace DeniaMd.Theme
             // 文本
             if (e.ClassListContains("mm-text")) ApplyText(e, t);
             if (e.ClassListContains("mm-text--caption")) ApplyTextCaption(e, t);
+            if (e.ClassListContains("mm-text--stat")) ApplyFont(e, t.BodyFont, t.Caption, t.InkDark);
             if (e.ClassListContains("mm-text--muted")) ApplyTextMuted(e, t);
             if (e.ClassListContains("mm-text--title")) ApplyTextTitle(e, t);
 
@@ -105,24 +143,35 @@ namespace DeniaMd.Theme
         private static void ApplyRoot(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.BgMain;
+            ApplyCoverBackground(e, t.WindowBackground);
             ApplyFont(e, t.BodyFont, t.BodySize, t.InkDark);
         }
 
         private static void ApplyBar(VisualElement e, SkinTokens t, bool bottomHairline)
         {
-            e.style.backgroundColor = t.BgMain;
-            if (bottomHairline) SetBorderBottom(e, t.StrokeHair, t.InkDark);
+            // 顶栏/工具栏/状态栏用不透明的浅粉调，窗体底图只从两侧栏透出来
+            e.style.backgroundColor = ColorUtil.Mix(t.BgCover, t.SurfaceLight, 0.3f);
+            if (bottomHairline) SetBorderBottom(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.14f));
+            else SetBorderTop(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.9f));
         }
 
         private static void ApplySidebar(VisualElement e, SkinTokens t)
         {
-            e.style.backgroundColor = t.BgMain;
-
             var texture = e.ClassListContains("mm-sidebar--left") ? t.SidebarLeft : t.SidebarRight;
-            ApplyCoverBackground(e, texture);
+            if (texture != null)
+            {
+                e.style.backgroundColor = t.BgMain;
+                ApplyCoverBackground(e, texture);
+            }
+            else
+            {
+                // 无独立侧栏底图时保持透明，让根节点的整窗底图连续透出
+                e.style.backgroundColor = Color.clear;
+                e.style.backgroundImage = StyleKeyword.None;
+            }
 
             if (e.ClassListContains("mm-sidebar--left")) SetBorderRight(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.18f));
-            else if (e.ClassListContains("mm-sidebar--right")) SetBorderLeft(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.18f));
+            else if (e.ClassListContains("mm-sidebar--right")) SetBorderLeft(e, 0f, Color.clear);
         }
 
         /// <summary>铺满式底图（cover），没有贴图时保持纯色。</summary>
@@ -136,15 +185,15 @@ namespace DeniaMd.Theme
 
         private static void ApplyTitlebar(VisualElement e, SkinTokens t)
         {
-            e.style.backgroundColor = ColorUtil.WithAlpha(t.BgCover, 0.55f);
-            SetBorderBottom(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.14f));
+            e.style.backgroundColor = ColorUtil.Mix(t.BgCover, t.SurfaceLight, 0.3f);
+            SetBorderBottom(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.9f));
         }
 
         private static void ApplyToolButton(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.SurfaceLight;
-            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.22f));
-            SetRadius(e, 9);
+            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.55f));
+            SetRadius(e, 10);
             ApplyFont(e, t.DisplayFont, t.BodySize - 1, t.InkDark);
             e.style.unityTextAlign = TextAnchor.MiddleCenter;
             e.style.paddingLeft = 0;
@@ -179,11 +228,25 @@ namespace DeniaMd.Theme
             e.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
         }
 
+        private static void ApplyStickerCaption(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = ColorUtil.WithAlpha(t.SurfaceLight, 0.92f);
+            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.3f));
+            SetRadius(e, t.RadiusPill);
+            ApplyFont(e, t.BodyFont, t.Caption - 1, ColorUtil.WithAlpha(t.InkDark, 0.8f));
+            e.style.paddingLeft = 10;
+            e.style.paddingRight = 10;
+            e.style.paddingTop = 2;
+            e.style.paddingBottom = 2;
+            e.style.unityTextAlign = TextAnchor.MiddleCenter;
+        }
+
         private static void ApplyHero(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.BgCover;
             ApplyCoverBackground(e, t.HeroImage);
             SetRadius(e, t.RadiusModal);
+            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.55f));
             e.style.height = t.HeroHeight;
             e.style.overflow = Overflow.Hidden;
         }
@@ -191,34 +254,34 @@ namespace DeniaMd.Theme
         private static void ApplySegment(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.SurfaceLight;
-            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.22f));
+            SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.85f));
             SetRadius(e, t.RadiusSegment);
-            e.style.paddingLeft = 3;
-            e.style.paddingRight = 3;
-            e.style.paddingTop = 3;
-            e.style.paddingBottom = 3;
-            e.style.height = 36;
-            e.style.minHeight = 36;
+            // 选中块要完全填满胶囊：不留内边距，否则四周露白缝
+            e.style.paddingLeft = 0;
+            e.style.paddingRight = 0;
+            e.style.paddingTop = 0;
+            e.style.paddingBottom = 0;
+            e.style.height = 30;
+            e.style.minHeight = 30;
         }
 
         private static void ApplySegmentIndicator(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.Accent;
-            // 内嵌圆角要比外框小一圈，否则转角处会露白边
-            SetRadius(e, Mathf.Max(4, t.RadiusSegment - 3));
-            e.style.top = 3;
-            e.style.bottom = 3;
+            SetRadius(e, t.RadiusSegment - t.StrokeIcon);
+            e.style.top = 0;
+            e.style.bottom = 0;
         }
 
         private static void ApplySegmentItem(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = Color.clear;
             SetBorder(e, 0f, Color.clear);
-            SetRadius(e, t.RadiusPill);
-            ApplyFont(e, t.BodyFont, t.BodySize, t.InkDark);
+            SetRadius(e, t.RadiusSegment - t.StrokeIcon);
+            ApplyFont(e, t.BodyFont, t.BodySize - 1, t.InkDark);
             e.style.unityTextAlign = TextAnchor.MiddleCenter;
-            e.style.paddingLeft = t.SpacingXl - 4;
-            e.style.paddingRight = t.SpacingXl - 4;
+            e.style.paddingLeft = 18;
+            e.style.paddingRight = 18;
             e.style.paddingTop = 0;
             e.style.paddingBottom = 0;
             e.style.marginLeft = 0;
@@ -227,7 +290,7 @@ namespace DeniaMd.Theme
 
         private static void ApplySegmentItemSelected(VisualElement e, SkinTokens t)
         {
-            ApplyFont(e, t.BodyFont, t.BodySize, t.SurfaceLight);
+            ApplyFont(e, t.BodyFont, t.BodySize - 1, t.SurfaceLight);
             e.style.unityFontStyleAndWeight = FontStyle.Bold;
         }
 
@@ -247,20 +310,31 @@ namespace DeniaMd.Theme
             field.style.marginLeft = 0;
             field.style.marginRight = 0;
 
-            var input = field.Q(className: "unity-text-field__input");
-            if (input == null) return;
-
-            input.style.backgroundColor = Color.clear;
-            input.style.backgroundImage = StyleKeyword.None;
-            input.style.color = t.InkDark;
-            input.style.whiteSpace = WhiteSpace.Normal;
-            input.style.borderTopWidth = 0;
-            input.style.borderBottomWidth = 0;
-            input.style.borderLeftWidth = 0;
-            input.style.borderRightWidth = 0;
-            input.style.paddingLeft = 0;
-            input.style.paddingRight = 0;
-            if (t.BodyFont != null) input.style.unityFontDefinition = FontDefinition.FromFont(t.BodyFont);
+            // 不同版本内部 input 的 class/name 不同，全部候选都清一遍，避免残留默认聚焦蓝框
+            foreach (var input in new[]
+                     {
+                         field.Q(className: "unity-text-field__input"),
+                         field.Q(className: "unity-base-text-field__input"),
+                         field.Q("unity-text-input"),
+                     })
+            {
+                if (input == null) continue;
+                input.style.backgroundColor = Color.clear;
+                input.style.backgroundImage = StyleKeyword.None;
+                input.style.color = t.InkDark;
+                input.style.whiteSpace = WhiteSpace.Normal;
+                input.style.borderTopWidth = 0;
+                input.style.borderBottomWidth = 0;
+                input.style.borderLeftWidth = 0;
+                input.style.borderRightWidth = 0;
+                input.style.borderTopColor = Color.clear;
+                input.style.borderBottomColor = Color.clear;
+                input.style.borderLeftColor = Color.clear;
+                input.style.borderRightColor = Color.clear;
+                input.style.paddingLeft = 0;
+                input.style.paddingRight = 0;
+                if (t.BodyFont != null) input.style.unityFontDefinition = FontDefinition.FromFont(t.BodyFont);
+            }
         }
 
         private static void ApplyBadgeStar(VisualElement e, SkinTokens t)
@@ -276,9 +350,8 @@ namespace DeniaMd.Theme
         private static void ApplyProgressKnob(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.Accent;
-            SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.55f));
-            e.style.width = 9;
-            e.style.height = 9;
+            SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.9f));
+            SetRadius(e, t.RadiusPill);
         }
 
         private static void ApplyMain(VisualElement e, SkinTokens t)
@@ -349,11 +422,144 @@ namespace DeniaMd.Theme
 
         private static void ApplyButtonSmall(VisualElement e, SkinTokens t)
         {
-            e.style.paddingLeft = t.SpacingM;
-            e.style.paddingRight = t.SpacingM;
-            e.style.paddingTop = t.SpacingXs;
-            e.style.paddingBottom = t.SpacingXs;
+            e.style.paddingLeft = 15;
+            e.style.paddingRight = 15;
+            e.style.paddingTop = 0;
+            e.style.paddingBottom = 0;
+            e.style.height = 30;
+            e.style.minHeight = 30;
+            SetRadius(e, t.RadiusAction);
             ApplyFont(e, t.BodyFont, t.Caption + 1, e.ClassListContains("mm-btn--primary") ? t.SurfaceLight : t.InkDark);
+        }
+
+        /// <summary>标题栏菜单按钮：白底小圆角矩形 + 深色细框（样例图的 文件/编辑/视图/帮助）。</summary>
+        private static void ApplyButtonMenu(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.SurfaceLight;
+            SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.9f));
+            SetRadius(e, 10);
+            ApplyFont(e, t.BodyFont, t.Caption + 1, t.InkDark);
+            e.style.paddingLeft = 12;
+            e.style.paddingRight = 12;
+            e.style.paddingTop = 5;
+            e.style.paddingBottom = 5;
+            // 间距挂在外层投影托上，按钮自身 margin 归零，投影才不会跟着外扩
+            e.style.marginRight = 0;
+
+            InteractionStates.Attach(e, t, t.SurfaceLight, t.BgCover);
+        }
+
+        /// <summary>菜单展开态：粉底 + 深描边（样例图展开的「文件」）。</summary>
+        private static void ApplyButtonMenuOpen(VisualElement e, SkinTokens t)
+        {
+            var bg = ColorUtil.Mix(t.SurfaceLight, t.Accent, 0.22f);
+            e.style.backgroundColor = bg;
+            SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.95f));
+            InteractionStates.Attach(e, t, bg, bg);
+        }
+
+        /// <summary>有菜单展开时其余触发器退成纯文字。</summary>
+        private static void ApplyButtonMenuDim(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = Color.clear;
+            SetBorder(e, 0f, Color.clear);
+            InteractionStates.Attach(e, t, Color.clear, ColorUtil.WithAlpha(t.InkDark, 0.06f));
+        }
+
+        private static void ApplyMenu(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = t.SurfaceLight;
+            SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.95f));
+            SetRadius(e, 12);
+            e.style.paddingTop = 8;
+            e.style.paddingBottom = 8;
+            e.style.paddingLeft = 8;
+            e.style.paddingRight = 8;
+        }
+
+        private static void ApplyMenuItem(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = Color.clear;
+            SetBorder(e, 0f, Color.clear);
+            SetRadius(e, 10);
+            e.style.height = 34;
+            e.style.minHeight = 34;
+            e.style.paddingLeft = 10;
+            e.style.paddingRight = 10;
+            e.style.paddingTop = 0;
+            e.style.paddingBottom = 0;
+            e.style.marginBottom = 2;
+        }
+
+        private static void ApplyMenuIcon(VisualElement e, SkinTokens t)
+        {
+            e.style.width = 18;
+            e.style.height = 18;
+            e.style.marginRight = 10;
+            e.style.unityBackgroundImageTintColor = t.InkDark;
+        }
+
+        private static void ApplyMenuSep(VisualElement e, SkinTokens t)
+        {
+            e.style.height = 1;
+            e.style.marginLeft = 10;
+            e.style.marginRight = 10;
+            e.style.marginTop = 6;
+            e.style.marginBottom = 6;
+        }
+
+        private static void ApplySearch(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = ColorUtil.WithAlpha(t.SurfaceLight, 0.95f);
+            // 样例图搜索框是圆角矩形 + 深色外描边，不是胶囊
+            SetBorder(e, t.StrokeIcon, ColorUtil.WithAlpha(t.InkDark, 0.85f));
+            SetRadius(e, t.RadiusButton);
+            e.style.paddingLeft = 14;
+            e.style.paddingRight = 12;
+        }
+
+        private static void ApplySearchInput(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = Color.clear;
+            e.style.backgroundImage = StyleKeyword.None;
+            SetBorder(e, 0f, Color.clear);
+            ApplyFont(e, t.BodyFont, t.BodySize - 1, t.InkDark);
+            e.style.marginLeft = 0;
+            e.style.marginRight = 0;
+            e.style.paddingLeft = 0;
+            e.style.paddingRight = 0;
+            e.style.paddingTop = 0;
+            e.style.paddingBottom = 0;
+
+            if (e is not TextField field) return;
+            var input = field.Q(className: "unity-text-field__input")
+                        ?? field.Q(className: "unity-base-text-field__input")
+                        ?? field.Q("unity-text-input");
+            if (input == null) return;
+
+            input.style.backgroundColor = Color.clear;
+            input.style.backgroundImage = StyleKeyword.None;
+            input.style.color = t.InkDark;
+            input.style.borderTopWidth = 0;
+            input.style.borderBottomWidth = 0;
+            input.style.borderLeftWidth = 0;
+            input.style.borderRightWidth = 0;
+            input.style.paddingLeft = 0;
+            input.style.paddingRight = 0;
+            input.style.marginLeft = 0;
+            input.style.marginRight = 0;
+            if (t.BodyFont != null) input.style.unityFontDefinition = FontDefinition.FromFont(t.BodyFont);
+        }
+
+        private static void ApplyFoldHead(VisualElement e, SkinTokens t)
+        {
+            e.style.backgroundColor = Color.clear;
+            e.style.paddingTop = 6;
+            e.style.paddingBottom = 6;
+            e.style.paddingLeft = 2;
+            e.style.paddingRight = 2;
+            SetRadius(e, t.RadiusXs);
+            InteractionStates.Attach(e, t, Color.clear, ColorUtil.WithAlpha(t.InkDark, 0.06f));
         }
 
         private static void ApplyPill(VisualElement e, SkinTokens t)
@@ -395,7 +601,9 @@ namespace DeniaMd.Theme
 
             if (e is TextField field)
             {
-                var input = field.Q(className: "unity-text-field__input");
+                var input = field.Q(className: "unity-text-field__input")
+                            ?? field.Q(className: "unity-base-text-field__input")
+                            ?? field.Q("unity-text-input");
                 if (input != null)
                 {
                     input.style.backgroundColor = Color.clear;
@@ -412,88 +620,33 @@ namespace DeniaMd.Theme
 
         private static void ApplyProgress(VisualElement e, SkinTokens t)
         {
-            e.style.backgroundColor = t.SurfaceLight;
-            SetBorder(e, t.StrokeHair, t.InkDark);
-            SetRadius(e, t.RadiusPill);
+            e.style.backgroundColor = ColorUtil.Mix(ColorUtil.Mix(t.BgCover, t.EnvTint, 0.1f), t.SurfaceLight, 0.15f);
+            SetBorder(e, 1.25f, ColorUtil.WithAlpha(t.InkDark, 0.95f));
+            // 轨道高 7：圆角取半高才是胶囊；999 会被引擎按轴各自钳制，压成两头尖的镜片形
+            SetRadius(e, 3.5f);
         }
 
         private static void ApplyProgressFill(VisualElement e, SkinTokens t)
         {
             e.style.backgroundColor = t.Accent;
-            SetRadius(e, t.RadiusPill);
+            SetRadius(e, 3.5f);
         }
 
         private static void ApplyScroll(VisualElement e, SkinTokens t)
         {
             if (e is not ScrollView sv) return;
 
-            sv.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            // 原生 Scroller 的轨道/滑块自带九宫格贴图且内边距不可控，统一隐藏，
+            // 由 AppShell 用素材采样色自绘覆盖层（见 BuildScrollOverlay）。
+            sv.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-
-            StyleScroller(sv.verticalScroller, t);
         }
 
-        private static void StyleScroller(Scroller scroller, SkinTokens t)
+        public static Color SampleCenter(string resourcePath, Color fallback)
         {
-            if (scroller == null) return;
-
-            scroller.style.width = 10;
-            scroller.style.backgroundColor = Color.clear;
-            // 内置主题的滚动条轨道是用九宫格贴图画出来的，只清 backgroundColor 没用，
-            // 必须把 backgroundImage 也置空，否则深色皮肤下会露出一条白条。
-            scroller.style.backgroundImage = StyleKeyword.None;
-
-            var slider = scroller.slider;
-            if (slider == null) return;
-
-            slider.style.backgroundColor = Color.clear;
-            slider.style.backgroundImage = StyleKeyword.None;
-            slider.style.borderTopWidth = 0;
-            slider.style.borderBottomWidth = 0;
-            slider.style.borderLeftWidth = 0;
-            slider.style.borderRightWidth = 0;
-
-            // 内置主题给滚动条轨道和拖动容器都上了底色，不清掉会在深色皮肤下露出一条白条
-            foreach (var child in slider.Children())
-                child.style.backgroundColor = Color.clear;
-
-            var dragContainer = slider.Q<VisualElement>("unity-drag-container");
-            if (dragContainer != null) dragContainer.style.backgroundColor = Color.clear;
-
-            var dragger = slider.Q<VisualElement>("unity-dragger");
-            if (dragger == null) return;
-
-            dragger.style.backgroundColor = ColorUtil.WithAlpha(t.InkDark, 0.35f);
-            dragger.style.backgroundImage = StyleKeyword.None;
-            SetRadius(dragger, t.RadiusPill);
-            dragger.style.width = 6;
-            dragger.style.marginLeft = 2;
-            dragger.style.marginRight = 2;
-        }
-
-        private static void ApplyFoldout(VisualElement e, SkinTokens t)
-        {
-            e.style.backgroundColor = Color.clear;
-            e.style.marginLeft = 0;
-            e.style.marginRight = 0;
-
-            // Foldout 的标题是内部 Toggle 里的 Label，需要单独上色
-            var label = e.Q<Label>();
-            if (label != null)
-            {
-                label.style.color = t.InkDark;
-                if (t.BodyFont != null) label.style.unityFontDefinition = FontDefinition.FromFont(t.BodyFont);
-                label.style.fontSize = t.BodySize;
-            }
-
-            var toggle = e.Q<Toggle>();
-            if (toggle != null)
-            {
-                toggle.style.marginLeft = 0;
-                toggle.style.marginRight = 0;
-                var check = toggle.Q<VisualElement>(className: "unity-checkmark");
-                if (check != null) check.style.unityBackgroundImageTintColor = t.InkDark;
-            }
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null) return fallback;
+            return tex.GetPixel(tex.width / 2, tex.height / 2);
         }
 
         private static void ApplyListItem(VisualElement e, SkinTokens t)
@@ -511,7 +664,8 @@ namespace DeniaMd.Theme
 
         private static void ApplyListItemActive(VisualElement e, SkinTokens t)
         {
-            e.style.backgroundColor = ColorUtil.WithAlpha(t.Accent, 0.16f);
+            e.style.backgroundColor = ColorUtil.Mix(t.SurfaceLight, t.Accent, 0.16f);
+            SetRadius(e, 10);
             ApplyFont(e, t.BodyFont, t.BodySize - 1, t.InkDark);
         }
 
@@ -557,6 +711,25 @@ namespace DeniaMd.Theme
             if (e.ClassListContains("mm-md-h2")) ApplyHeading(e, t, t.H2);
             if (e.ClassListContains("mm-md-h3")) ApplyHeading(e, t, t.H3);
             if (e.ClassListContains("mm-md-h4")) ApplyHeading(e, t, t.H4);
+
+            // 标题旁的行内代码徽记（如「支持哪些语法 [markdownn]」）
+            if (e.ClassListContains("mm-md-hrow"))
+            {
+                e.style.marginTop = 6;
+                e.style.marginBottom = 4;
+            }
+            if (e.ClassListContains("mm-md-badge"))
+            {
+                e.style.backgroundColor = t.SurfaceLight;
+                SetBorder(e, t.StrokeHair, ColorUtil.WithAlpha(t.InkDark, 0.7f));
+                SetRadius(e, 8);
+                ApplyFont(e, t.BodyFont, t.Caption, t.InkDark);
+                e.style.paddingLeft = 7;
+                e.style.paddingRight = 7;
+                e.style.paddingTop = 2;
+                e.style.paddingBottom = 2;
+                e.style.unityTextAlign = TextAnchor.MiddleCenter;
+            }
 
             if (e.ClassListContains("mm-md-p")) ApplyBody(e, t, t.LineHeight);
 
@@ -640,6 +813,12 @@ namespace DeniaMd.Theme
                 e.style.backgroundColor = ColorUtil.WithAlpha(t.BgCover, 0.22f);
 
             if (e.ClassListContains("mm-md-li")) ApplyBody(e, t, t.LineHeight);
+            if (e.ClassListContains("mm-md-run"))
+            {
+                ApplyBody(e, t, t.LineHeight);
+                e.style.marginTop = 0;
+                e.style.marginBottom = 0;
+            }
             if (e.ClassListContains("mm-md-li__marker"))
                 ApplyFont(e, t.BodyFont, t.BodySize, ColorUtil.WithAlpha(t.InkDark, 0.6f));
 
@@ -657,8 +836,10 @@ namespace DeniaMd.Theme
         {
             ApplyFont(e, t.DisplayFont, size, t.InkDark);
             e.style.unityFontStyleAndWeight = FontStyle.Bold;
-            e.style.marginTop = size * 0.6f;
-            e.style.marginBottom = size * 0.3f;
+            // 包在徽记行里时外边距归行容器管，避免徽记垂直错位
+            var inRow = e.parent != null && e.parent.ClassListContains("mm-md-hrow");
+            e.style.marginTop = inRow ? 0 : size * 0.45f;
+            e.style.marginBottom = inRow ? 0 : size * 0.25f;
             e.style.whiteSpace = WhiteSpace.Normal;
         }
 
@@ -697,6 +878,12 @@ namespace DeniaMd.Theme
             e.style.borderBottomColor = color;
         }
 
+        private static void SetBorderTop(VisualElement e, float width, Color color)
+        {
+            e.style.borderTopWidth = width;
+            e.style.borderTopColor = color;
+        }
+
         private static void SetBorderRight(VisualElement e, float width, Color color)
         {
             e.style.borderRightWidth = width;
@@ -709,7 +896,7 @@ namespace DeniaMd.Theme
             e.style.borderLeftColor = color;
         }
 
-        private static void SetRadius(VisualElement e, int radius)
+        private static void SetRadius(VisualElement e, float radius)
         {
             e.style.borderTopLeftRadius = radius;
             e.style.borderTopRightRadius = radius;

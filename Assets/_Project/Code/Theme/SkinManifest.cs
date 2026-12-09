@@ -119,10 +119,11 @@ namespace DeniaMd.Theme
         public int xs = 6;      // 复选框/标签
         public int input = 12;  // 输入框
         public int card = 16;   // 卡片
-        public int button = 18; // 按钮
+        public int button = 10; // 按钮：圆角矩形 + 外围描边
+        public int action = 13; // 顶栏保存/另存为：更圆润的圆角矩形
         public int modal = 24;  // 弹窗/封套
         public int pill = 999;  // 胶囊
-        public int segment = 14; // 分段控件：圆角矩形，不能取 pill（会变成椭圆）
+        public int segment = 15; // 分段控件：胶囊，取半高（999 会被引擎按轴钳制成镜片形）
     }
 
     /// <summary>规范第三章手绘轮廓线：1px 结构线 / 1.5px 图标与强调线。</summary>

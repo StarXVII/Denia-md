@@ -75,7 +75,7 @@ namespace DeniaMd.Markdown
             return roots;
         }
 
-        /// <summary>把标题里的行内节点拼成纯文本（含行内代码、强调、链接文字）。</summary>
+        /// <summary>把标题里的行内节点拼成纯文本（含强调、链接文字；行内代码由渲染器做成徽记，不进文本）。</summary>
         public static string GetPlainText(HeadingBlock heading)
         {
             if (heading?.Inline == null) return string.Empty;
@@ -87,9 +87,6 @@ namespace DeniaMd.Markdown
                 {
                     case LiteralInline literal:
                         sb.Append(literal.Content.ToString());
-                        break;
-                    case CodeInline code:
-                        sb.Append(code.Content);
                         break;
                     case LineBreakInline:
                         sb.Append(' ');

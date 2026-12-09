@@ -49,6 +49,9 @@ namespace DeniaMd.Shell
                 if (!string.IsNullOrEmpty(path)) shell.OpenDocument(path);
 
                 ApplyStartupMode(shell);
+                ApplyStartupScroll(shell);
+                ApplyStartupZoom(shell);
+                ApplyStartupMenu(shell);
                 HandleScreenshotArgument(root);
                 HandleDumpArgument(root);
 
@@ -142,6 +145,27 @@ namespace DeniaMd.Shell
             root.schedule.Execute(Application.Quit).ExecuteLater(2800);
         }
 
+        /// <summary>调试用：<c>-denia-scroll-to 0.8</c> 启动后把预览滚到指定比例。</summary>
+        private static void ApplyStartupScroll(AppShell shell)
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                for (var i = 0; i < args.Length - 1; i++)
+                {
+                    if (!string.Equals(args[i], "-denia-scroll-to", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out var ratio))
+                        shell.DebugScrollTo(ratio);
+                    return;
+                }
+            }
+            catch
+            {
+                // 参数异常忽略
+            }
+        }
+
         /// <summary>调试用：<c>-denia-mode read|edit|split</c> 启动时直接进指定模式。</summary>
         private static void ApplyStartupMode(AppShell shell)
         {
@@ -165,6 +189,38 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常保持默认阅读模式
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-zoom &lt;0.5–3&gt;</c> 启动即设定预览缩放，供缩放回归截图。</summary>
+        private static void ApplyStartupZoom(AppShell shell)
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                for (var i = 0; i < args.Length - 1; i++)
+                {
+                    if (!string.Equals(args[i], "-denia-zoom", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out var zoom))
+                        shell.SetZoom(zoom);
+                    return;
+                }
+            }
+            catch
+            {
+                // 参数异常保持默认缩放
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-menu</c> 启动即展开文件菜单，供菜单回归截图。</summary>
+        private static void ApplyStartupMenu(AppShell shell)
+        {
+            foreach (var a in Environment.GetCommandLineArgs())
+            {
+                if (!string.Equals(a, "-denia-menu", StringComparison.OrdinalIgnoreCase)) continue;
+                shell.DebugOpenMenu();
+                return;
             }
         }
 

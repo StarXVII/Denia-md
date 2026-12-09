@@ -187,12 +187,13 @@ var x = 1;
         }
 
         [Test]
-        public void 标题内联代码与强调被拍平为纯文本()
+        public void 标题强调被拍平而内联代码不进大纲文本()
         {
             var outline = MarkdownService.ExtractOutline("## 使用 `Denia-md` 阅读 **文档**\n");
 
             Assert.AreEqual(1, outline.Count);
-            StringAssert.Contains("Denia-md", outline[0].Text);
+            // 行内代码由渲染器做成标题徽记，不再混进大纲/标题纯文本
+            Assert.IsFalse(outline[0].Text.Contains("Denia-md"));
             StringAssert.Contains("文档", outline[0].Text);
             Assert.IsFalse(outline[0].Text.Contains("*"));
         }

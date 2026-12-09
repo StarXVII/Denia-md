@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using DeniaMd.Document;
 using DeniaMd.Markdown;
@@ -79,8 +81,23 @@ namespace DeniaMd.Tests
             Assert.AreEqual(0, tokens.Warnings.Length, "默认皮肤不应有解析警告");
             Assert.GreaterOrEqual(ColorUtil.ContrastRatio(tokens.InkDark, tokens.BgMain), 4.5f);
             Assert.GreaterOrEqual(ColorUtil.ContrastRatio(tokens.InkDark, tokens.SurfaceLight), 4.5f);
-            Assert.AreEqual(18, tokens.RadiusButton);
+            Assert.AreEqual(10, tokens.RadiusButton);
+            Assert.AreEqual(13, tokens.RadiusAction);
+            Assert.AreEqual(15, tokens.RadiusSegment);
             Assert.AreEqual(1f, tokens.StrokeHair, 0.001f);
+        }
+
+        [Test]
+        public void 字号缩放只改字号不改调色盘()
+        {
+            var tokens = SkinTokens.Default;
+            var scaled = tokens.Scaled(1.5f);
+
+            Assert.AreEqual(Mathf.RoundToInt(tokens.BodySize * 1.5f), scaled.BodySize);
+            Assert.AreEqual(Mathf.RoundToInt(tokens.H2 * 1.5f), scaled.H2);
+            Assert.AreEqual(tokens.Accent, scaled.Accent);
+            Assert.AreEqual(tokens.RadiusButton, scaled.RadiusButton);
+            Assert.AreEqual(tokens.BodySize, SkinTokens.Default.BodySize, "缩放不应污染原令牌");
         }
 
         [Test]
@@ -187,21 +204,26 @@ namespace DeniaMd.Tests
         }
 
         [Test]
-        public void 行内强调转为富文本标签()
+        public void 行内强调与底色片()
         {
             var renderer = NewRenderer();
             var result = renderer.Render("普通 **粗体** *斜体* ==高亮== ~~删除~~ `代码`\n");
 
-            var label = result.Root.Q<Label>(className: "mm-md-p");
-            Assert.IsNotNull(label);
+            var row = result.Root.Q(className: "mm-md-p");
+            Assert.IsNotNull(row);
 
-            var text = label.text;
-            StringAssert.Contains("<b>粗体</b>", text);
-            StringAssert.Contains("<i>斜体</i>", text);
-            StringAssert.Contains("<mark=", text);
-            StringAssert.Contains("<s>删除</s>", text);
-            StringAssert.Contains("<mspace=", text);
-            Assert.IsTrue(label.enableRichText);
+            var labels = row.Query<Label>().ToList();
+            Assert.IsTrue(labels.Exists(l => l.text.Contains("<b>粗体</b>")));
+            Assert.IsTrue(labels.Exists(l => l.text.Contains("<i>斜体</i>")));
+            Assert.IsTrue(labels.Exists(l => l.text.Contains("<s>删除</s>")));
+
+            var chip = labels.Find(l => l.text == "代码");
+            Assert.IsNotNull(chip, "行内代码应是独立底色片");
+            Assert.Greater(chip.style.backgroundColor.value.a, 0f);
+
+            var hl = labels.Find(l => l.text == "高亮");
+            Assert.IsNotNull(hl, "高亮应是独立底色片");
+            Assert.Greater(hl.style.backgroundColor.value.a, 0f);
         }
 
         [Test]
@@ -245,16 +267,20 @@ namespace DeniaMd.Tests
         [Test]
         public void 列表渲染出标记与内容()
         {
-            // 列表项是「单 Label + <indent> 悬挂缩进」，标记在文本内部而不是独立元素，
-            // 这样换行后能与文字对齐，且整段可选中复制
+            // 标记是独立元素（实心/空心圆点、序号 Label），正文整段可选中复制
             var result = NewRenderer().Render("- 第一项\n- 第二项\n\n1. 有序一\n");
 
             var items = result.Root.Query<Label>(className: "mm-md-li").ToList();
             Assert.AreEqual(3, items.Count);
+            Assert.AreEqual("第一项", items[0].text);
 
-            StringAssert.Contains("<indent=", items[0].text);
-            StringAssert.Contains("•", items[0].text);
-            StringAssert.Contains("1.", items[2].text);
+            var dots = result.Root.Query(className: "mm-md-li__dot").ToList();
+            Assert.AreEqual(2, dots.Count);
+            Assert.Greater(dots[0].style.backgroundColor.value.a, 0f, "一级圆点应为实心");
+
+            var nums = result.Root.Query<Label>(className: "mm-md-li__num").ToList();
+            Assert.AreEqual(1, nums.Count);
+            Assert.AreEqual("1.", nums[0].text);
         }
 
         [Test]
@@ -404,6 +430,33 @@ namespace DeniaMd.Tests
 
             Assert.AreEqual(1, files.Count);
             Assert.AreEqual("good.md", Path.GetFileName(files[0]));
+        }
+    }
+
+    public sealed class ShellMenuTests
+    {
+        [Test]
+        public void 菜单浮层包含条目图标与虚线分隔()
+        {
+            var host = new VisualElement();
+            var anchor = new VisualElement();
+            host.Add(anchor);
+
+            var closed = false;
+            DeniaMd.Shell.Ui.ShowMenu(host, anchor, new (string, System.Action, string, bool)[]
+            {
+                ("打开", () => { }, "open", false),
+                ("-", null, null, false),
+                ("退出", () => { }, "exit", true),
+            }, SkinTokens.Default, () => closed = true);
+
+            var popup = host.Q<VisualElement>("shell-popup");
+            Assert.IsNotNull(popup);
+            var all = popup.Query<VisualElement>().Build();
+            Assert.AreEqual(2, all.Count(v => v.ClassListContains("mm-menu__item")));
+            Assert.AreEqual(1, all.Count(v => v.ClassListContains("mm-menu__sep")));
+            Assert.AreEqual(2, all.Count(v => v.ClassListContains("mm-menu__icon")));
+            Assert.IsFalse(closed, "构建浮层不应触发关闭回调");
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine.UIElements;
 
 namespace DeniaMd.EditorUI
@@ -46,7 +47,22 @@ namespace DeniaMd.EditorUI
 
             _field.RegisterValueChangedCallback(evt => TextChanged?.Invoke(evt.newValue));
 
+            // 引擎默认聚焦描边与设计语言冲突：聚焦时把内部所有元素的边框清零
+            _field.RegisterCallback<FocusInEvent>(_ =>
+            {
+                ZeroBorder(_field);
+                foreach (var v in _field.Query<VisualElement>().ToList()) ZeroBorder(v);
+            });
+
             Add(_field);
+        }
+
+        private static void ZeroBorder(VisualElement e)
+        {
+            e.style.borderTopWidth = 0;
+            e.style.borderBottomWidth = 0;
+            e.style.borderLeftWidth = 0;
+            e.style.borderRightWidth = 0;
         }
 
         public TextField Field => _field;

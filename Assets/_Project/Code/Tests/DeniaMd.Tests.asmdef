@@ -8,7 +8,9 @@
         "DeniaMd.Platform",
         "DeniaMd.Markdown",
         "DeniaMd.Theme",
-        "DeniaMd.Document"
+        "DeniaMd.Document",
+        "DeniaMd.Shell",
+        "DeniaMd.EditorUI"
     ],
     "includePlatforms": [
         "Editor"
