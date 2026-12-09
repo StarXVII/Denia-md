@@ -10,6 +10,7 @@
 | `slice_editor_assets.py` | 编辑器 UI | `Resources/UI/editor/` | 48 |
 | `slice_menu_icons_assets.py` | 菜单图标与底盒 | `Resources/UI/menu/` + `Resources/menu-icons/` | 25 |
 | `slice_my_panel_assets.py` | 「我的」面板 | `Resources/UI/my-panel/` | 15 |
+| `slice_scrollbar_assets.py` | 垂直滚动条 | `Resources/UI/scrollbar/` | 4 |
 
 ## 怎么跑
 
@@ -177,3 +178,24 @@ Denia 那一列最高块是 681-714（标签），剩余 730-756（版本号）�
 
 `panel_my_with_shadow` 比 `panel_my_empty` 多出约 2.6 万个半透明像素（柔和外投影），
 在缩略图上几乎看不出来，但合成时是有效的。别把它当空图删掉。
+
+
+---
+
+## 第五张表：垂直滚动条（`slice_scrollbar_assets.py`）
+
+产物在 `Assets/_Project/Resources/UI/scrollbar/`，4 个：
+
+| 文件 | 尺寸 | 说明 |
+|---|---|---|
+| scrollbar_thumb | 69×970 | 深灰滑块（#9599A1），两端圆角 |
+| scrollbar_track | 79×1184 | 浅灰轨道（#E4E5EA），比滑块略宽 |
+| scrollbar_divider | 14×1182 | 1px 分割线（#454E55），含抗锯齿余量 |
+| scrollbar_assembled | 88×1183 | 完整组合参考图，不用作素材 |
+
+**为什么这张表特别重要**：之前一直挂着的「深色皮肤下滚动条轨道露出浅色竖条」问题，
+根因是 Unity 内置主题用九宫格贴图画轨道，`backgroundColor` / `backgroundImage = None`
+都清不掉。有了这套自绘素材才能真正解决。
+
+切分方式沿用原脚本的「取最高行带」——本图最高行带 1180px 就是组件行，
+其余三行是标题与中英文标注，实测成立。
