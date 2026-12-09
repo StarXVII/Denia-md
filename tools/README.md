@@ -2,12 +2,18 @@
 
 ## 这是什么
 
-把设计稿素材表（一张 2304×1728 的 RGBA 大图）切成独立 PNG，供 UI 直接使用。
+把设计稿素材表切成独立 PNG，供 UI 直接使用。目前有两张表、两个脚本：
+
+| 脚本 | 素材表 | 产物 | 数量 |
+|---|---|---|---|
+| `slice_menu_assets.py` | 菜单 UI（2304×1728） | `Resources/UI/menu/` + `Resources/menu-icons/` | 22 |
+| `slice_editor_assets.py` | 编辑器 UI（2304×1728） | `Resources/UI/editor/` | 48 |
 
 ## 怎么跑
 
 ```bash
 python tools/slice_menu_assets.py
+python tools/slice_editor_assets.py
 ```
 
 脚本里改 `INPUT_IMAGE` / `OUTPUT_DIR` 两个常量即可。
@@ -66,3 +72,35 @@ UI 代码按 `Resources.Load<Texture2D>("menu-icons/" + key)` 取图并染色，
 
 **尚未提供素材的 key**：`undo` `redo` `search` `pane` `pane2` `skin` `info`
 （编辑/视图/帮助菜单在用）。这些项目前不显示图标，代码已改为「缺图不占位」。
+
+---
+
+## 第二张表：编辑器 UI（`slice_editor_assets.py`）
+
+产物在 `Assets/_Project/Resources/UI/editor/`，48 个，按 7 行分组：
+
+| 行 | 内容 | 文件 |
+|---|---|---|
+| 0 | 图标与图形 | deco_window_dots / icon_search / icon_folder / icon_triangle_down / icon_chevron_down / deco_dot_pink / deco_dot_dark / avatar_chibi_sm / avatar_chibi_md / char_chibi_bust / deco_sparkles_gold / deco_sparkle_soft |
+| 1 | 按钮内部图案 | glyph_bold / italic / lines / strikethrough / code / h1 / bullet / ordered_list / quote / link / image / table / hr |
+| 2 | 按钮内部文字 | label_read_active / edit / split / save / save_as_active / file / menu_edit / view / help |
+| 3 | 按钮本体一 | btn_square_outlined / square_flat / pill_active / split_toggle / rect_outlined / rect_active / tab_outlined_1~4 |
+| 4 | 按钮本体二 | container_search_bar / container_status_pill |
+| 5 | 滑块底座 | slider_track |
+| 6 | 滑钮 | slider_knob |
+
+### 与第一张表的差异
+
+- **这张表也是 RGBA 透明底**，所以同样用 alpha 判前景。原脚本按白色差算 alpha 会把背景整片判成前景
+  （透明区 RGB 实测约 `139,137,129`，`255-130=125` → alpha 直接拉满）。
+- **行带用实测索引**。原脚本的标题识别要求 `18 ≤ 高度 ≤ 50`，但本图标题行实测 51px 会漏检；
+  且「阅读/编辑…」那行的左边距（106）与标题行（106）完全一致，几何启发式不可靠。
+  脚本里写死 7 个行带区间，并校验每行组数，结构变化会打印告警而不是静默切错。
+- **合并距离按行实测**：行 0/1/2 用 40（行内间隙 ≤25，行间 ≥57），行 3 用 8
+  （10 个按钮已天然分离，最近间隔仅 27，用 40 会把末尾四个 tab 并成一块）。
+
+### 注意
+
+- 这批素材是**带颜色的成品图**（字形是深藏青、按钮是粉/灰实色、文字是彩色），
+  直接当图片用，不要像 `menu-icons/` 那样再 tint。
+- `deco_window_dots.png` 与第一张表里的同名文件内容一致，两个目录各留一份。
