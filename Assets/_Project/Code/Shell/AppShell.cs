@@ -267,8 +267,9 @@ namespace DeniaMd.Shell
             // 页签 = 底图（btn_tab_outlined_N）+ 文字图（label_*），文字叠在按钮上
             var tab = index % 4 + 1;
             var button = Ui.ImageButton("UI/editor/btn_tab_outlined_" + tab, labelPath,
-                44, 27, 13, null, () => OpenMenu(index));
-            button.AddToClassList("mm-btn--menu");
+                48, 28, 12, null, () => OpenMenu(index));
+            // 不要再挂 mm-btn--menu：那套样式会再画一层白底 + 深描边，
+            // 叠在贴图底板上就成了双层边框
 
             _menuButtons.Add(button);
             button.style.marginRight = 6;
@@ -283,19 +284,13 @@ namespace DeniaMd.Shell
 
         private void SetMenuOpenState(int openIndex)
         {
+            // 贴图页签不能靠改背景色表示开合（会把素材盖住），
+            // 只用透明度：展开项保持原样，其余淡出
             for (var i = 0; i < _menuButtons.Count; i++)
             {
                 var b = _menuButtons[i];
-                b.EnableInClassList("mm-btn--menu--open", i == openIndex);
-                b.EnableInClassList("mm-btn--menu--dim", openIndex >= 0 && i != openIndex);
-                // 退成纯文字的触发器连投影一起收掉，保持样例图的干净退场
                 var dim = openIndex >= 0 && i != openIndex;
-                if (b.parent != null && b.parent.ClassListContains("mm-shadow-wrap"))
-                    foreach (var ch in b.parent.Children())
-                        if (ch.ClassListContains("mm-shadow"))
-                            ch.style.display = dim ? DisplayStyle.None : DisplayStyle.Flex;
-                // open/dim 是 Bind 之后挂的 class，重绑才生效
-                SkinBinder.Bind(b, T);
+                b.style.opacity = dim ? 0.55f : 1f;
             }
         }
 
