@@ -62,6 +62,7 @@ namespace DeniaMd.Shell
         private MarkdownEditor _editor;
         private VisualElement _editorPane;
         private ScrollView _previewScroll;
+        private EditorUI.FindReplaceBar _findBar;
         private VisualElement _profileRow;
         private VisualElement _myPanel;
         private VisualElement _previewHost;
@@ -134,6 +135,8 @@ namespace DeniaMd.Shell
             BuildStatusBar();
 
             SkinBinder.Bind(_root, T);
+            _findBar?.Bind(T.BgCover, ColorUtil.WithAlpha(T.InkDark, 0.82f),
+                ColorUtil.WithAlpha(T.InkDark, 0.18f), T.Caption, T.StrokeHair);
 
             RegisterShortcuts();
             UpdateTitle();
@@ -441,6 +444,14 @@ namespace DeniaMd.Shell
         /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片，供截图回归。</summary>
         public void DebugOpenMyPanel() => ToggleMyPanel();
 
+        /// <summary>调试用：<c>-denia-find [词]</c> 打开查找替换条并预填查询，供截图回归。</summary>
+        public void DebugOpenFind(string query)
+        {
+            OpenFind(true);
+            _findBar.SetQuery(query);
+            RefreshFindHits(jumpToFirst: true);
+        }
+
         private void OnModeChanged(int index)
         {
             _mode = index switch
@@ -460,6 +471,103 @@ namespace DeniaMd.Shell
                 _editor?.Focus();
                 _editor?.SetCursor(Math.Min(_model.Cursor, _model.Text.Length));
             }
+        }
+
+        /// <summary>查找 / 替换条：贴在编辑区上方，Ctrl+F 打开、Ctrl+H 带替换行。</summary>
+        private void BuildFindBar()
+        {
+            _findBar = new EditorUI.FindReplaceBar();
+            _findBar.Bind(T.BgCover, ColorUtil.WithAlpha(T.InkDark, 0.82f),
+                ColorUtil.WithAlpha(T.InkDark, 0.18f), T.Caption, T.StrokeHair);
+            _findBar.QueryChanged += _ => RefreshFindHits(jumpToFirst: true);
+            _findBar.NavigateRequested += (start, length) =>
+            {
+                _editor.SelectRange(start, length);
+                _findBar.SetCurrent(start);
+            };
+            _findBar.ReplaceRequested += ReplaceCurrent;
+            _findBar.ReplaceAllRequested += ReplaceAll;
+            _findBar.Closed += () =>
+            {
+                _editor.Focus();
+                _editor.SetCursor(_model.Cursor);
+            };
+
+            _editorPane.Insert(0, _findBar);
+        }
+
+        /// <summary>Ctrl+F / Ctrl+H：阅读模式下先切到编辑，否则查找条没地方显示。</summary>
+        private void OpenFind(bool withReplace)
+        {
+            if (_mode == AppMode.Read) _modeSwitch?.Select(1);
+
+            _findBar.Open(withReplace);
+            RefreshFindHits(jumpToFirst: true);
+        }
+
+        private void RefreshFindHits(bool jumpToFirst)
+        {
+            if (_findBar == null) return;
+            var hits = EditorUI.FindMatcher.FindAll(_editor.Text, _findBar.Query, _findBar.CaseSensitive);
+            _findBar.SetHits(hits, _findBar.Query.Length, jumpToFirst);
+        }
+
+        /// <summary>替换当前命中。走模型改文本，保证能撤销。</summary>
+        private void ReplaceCurrent()
+        {
+            var query = _findBar.Query;
+            var start = _findBar.CurrentHit;
+            var text = _editor.Text;
+            if (string.IsNullOrEmpty(query) || start < 0 || start + query.Length > text.Length) return;
+
+            var replacement = _findBar.Replacement ?? string.Empty;
+            var next = text.Remove(start, query.Length).Insert(start, replacement);
+
+            _model.SetText(next, start + replacement.Length, coalesce: false);
+            _editor.Text = _model.Text;
+
+            // 替换后命中位置会变，重新算一遍并跳到替换位置之后的下一处
+            var hits = EditorUI.FindMatcher.FindAll(_editor.Text, query, _findBar.CaseSensitive);
+            var resumeAt = start + replacement.Length;
+            var target = hits.Count > 0 ? hits[0] : -1;
+            foreach (var hit in hits)
+            {
+                if (hit < resumeAt) continue;
+                target = hit;
+                break;
+            }
+
+            _findBar.SetHits(hits, query.Length, jumpToFirst: false);
+            if (target >= 0)
+            {
+                _editor.SelectRange(target, query.Length);
+                _findBar.SetCurrent(target);
+            }
+
+            UpdateTitle();
+        }
+
+        /// <summary>全部替换，同样走模型，一次撤销可回退。</summary>
+        private void ReplaceAll()
+        {
+            var query = _findBar.Query;
+            if (string.IsNullOrEmpty(query)) return;
+
+            var before = _editor.Text;
+            var after = EditorUI.FindMatcher.ReplaceAll(before, query, _findBar.Replacement, _findBar.CaseSensitive);
+            if (string.Equals(before, after, System.StringComparison.Ordinal))
+            {
+                Notify("没有可替换的匹配");
+                return;
+            }
+
+            _model.SetText(after, 0, coalesce: false);
+            _editor.Text = _model.Text;
+
+            var count = EditorUI.FindMatcher.FindAll(before, query, _findBar.CaseSensitive).Count;
+            RefreshFindHits(jumpToFirst: true);
+            UpdateTitle();
+            Notify($"已替换 {count} 处");
         }
 
         private void BuildToolbar()
@@ -846,6 +954,7 @@ namespace DeniaMd.Shell
             _editor = new MarkdownEditor();
             _editor.TextChanged += OnEditorTextChanged;
             _editorPane.Add(_editor);
+            BuildFindBar();
 
             ApplyModeLayout();
             return center;
@@ -1422,6 +1531,14 @@ namespace DeniaMd.Shell
                         break;
                     case KeyCode.Y:
                         Redo();
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.F:
+                        OpenFind(false);
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.H:
+                        OpenFind(true);
                         evt.StopPropagation();
                         break;
                 }

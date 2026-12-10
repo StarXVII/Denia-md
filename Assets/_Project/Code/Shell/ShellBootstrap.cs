@@ -56,6 +56,7 @@ namespace DeniaMd.Shell
                 ApplyStartupMode(shell);
                 ApplyStartupScroll(shell);
                 ApplyStartupMyPanel(shell);
+                ApplyStartupFind(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
 
@@ -217,6 +218,27 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常保持默认缩放
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-find [词]</c> 启动即打开查找替换条。</summary>
+        private static void ApplyStartupFind(AppShell shell)
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                for (var i = 0; i < args.Length; i++)
+                {
+                    if (!string.Equals(args[i], "-denia-find", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    var query = i + 1 < args.Length && !args[i + 1].StartsWith("-") ? args[i + 1] : "的";
+                    shell.DebugOpenFind(query);
+                    return;
+                }
+            }
+            catch
+            {
+                // 参数异常忽略
             }
         }
 

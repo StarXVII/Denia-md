@@ -80,6 +80,20 @@ namespace DeniaMd.EditorUI
 
         public void Focus() => _field.Focus();
 
+        /// <summary>选中一段文本（查找跳转用），同时聚焦让 TextField 自动滚到可见处。</summary>
+        public void SelectRange(int start, int length)
+        {
+            var selection = _field.textSelection;
+            if (selection == null) return;
+
+            var max = Text.Length;
+            start = Math.Clamp(start, 0, max);
+            var end = Math.Clamp(start + length, start, max);
+
+            _field.Focus();
+            selection.SelectRange(start, end);
+        }
+
         /// <summary>把光标放到指定位置（撤销/重做后恢复位置用）。</summary>
         public void SetCursor(int index)
         {
