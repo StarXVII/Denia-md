@@ -133,6 +133,8 @@ namespace DeniaMd.Theme
             if (e.ClassListContains("mm-text--stat")) ApplyFont(e, t.BodyFont, t.Caption, t.InkDark);
             if (e.ClassListContains("mm-text--muted")) ApplyTextMuted(e, t);
             if (e.ClassListContains("mm-text--title")) ApplyTextTitle(e, t);
+            if (e.ClassListContains("mm-profile__name")) ApplyProfileName(e, t);
+            if (e.ClassListContains("mm-profile__version")) ApplyProfileVersion(e, t);
 
             // Markdown
             ApplyMarkdown(e, t);
@@ -736,6 +738,30 @@ namespace DeniaMd.Theme
 
         private static void ApplyText(VisualElement e, SkinTokens t) =>
             ApplyFont(e, t.BodyFont, t.BodySize, t.InkDark);
+
+        /// <summary>「我的」区块的用户名：粗体字面 + 贴近下方版本号。</summary>
+        private static void ApplyProfileName(VisualElement e, SkinTokens t)
+        {
+            // 用 DisplayFont（NotoSansSC-Bold）而不是 unityFontStyleAndWeight，
+            // 后者对没有粗体面的字体不生效
+            ApplyFont(e, t.DisplayFont, t.BodySize, t.InkDark);
+            // 行盒高度显式给定：Noto Sans SC 的行高比字号大很多，
+            // 只靠负 margin 拉不紧，固定盒高才可控
+            e.style.height = 16;
+            e.style.marginBottom = 0;
+            e.style.marginTop = 0;
+            e.style.unityTextAlign = TextAnchor.MiddleLeft;
+        }
+
+        /// <summary>版本号：小一号、淡一档，用负 margin 抵消字体自带的上下留白。</summary>
+        private static void ApplyProfileVersion(VisualElement e, SkinTokens t)
+        {
+            ApplyFont(e, t.BodyFont, t.Caption - 1, ColorUtil.WithAlpha(t.InkDark, 0.55f));
+            e.style.height = 12;
+            e.style.marginTop = -1;
+            e.style.marginBottom = 0;
+            e.style.unityTextAlign = TextAnchor.MiddleLeft;
+        }
 
         private static void ApplyTextCaption(VisualElement e, SkinTokens t) =>
             ApplyFont(e, t.BodyFont, t.Caption, ColorUtil.WithAlpha(t.InkDark, 0.62f));

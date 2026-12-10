@@ -618,14 +618,12 @@ namespace DeniaMd.Shell
             row.Add(avatar);
 
             var texts = Ui.Column();
-            var name = Ui.Text(T.AppName, "mm-text");
-            name.style.unityFontStyleAndWeight = FontStyle.Bold;
-            name.style.fontSize = T.BodySize - 1;
-            texts.Add(name);
+            texts.style.justifyContent = Justify.Center;
 
-            var version = Ui.Text(T.VersionLabel, "mm-text--caption");
-            version.style.fontSize = T.Caption - 1;
-            texts.Add(version);
+            // 名字用真正的 Bold 字面（NotoSansSC-Bold）；FontStyle.Bold 在没有粗体面的
+            // 字体上不生效，只会渲染成常规体
+            texts.Add(Ui.Text(T.AppName, "mm-profile__name"));
+            texts.Add(Ui.Text(T.VersionLabel, "mm-profile__version"));
 
             row.Add(texts);
             return row;
