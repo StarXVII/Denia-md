@@ -661,14 +661,8 @@ namespace DeniaMd.Shell
             card.style.height = 150;
             Ui.SetBackground(card, "UI/my-panel/panel_my_with_shadow", stretch: true);
 
-            // 标题条占素材高度的 18%（实测分隔线在 85/474）
-            // 用一行容器居中，绝对定位 + alignSelf 对定宽元素不生效
-            var header = Ui.Row();
-            header.style.height = 28;
-            header.style.justifyContent = Justify.Center;
-            header.style.alignItems = Align.Center;
-            header.Add(PanelImage("UI/my-panel/label_my", 13));
-            card.Add(header);
+            // 标题「我的」已经烘在 panel_my_with_shadow 的标题条里，不要再叠 label_my，
+            // 否则会和底图上的字重影。标题条占素材高度的 18%（分隔线在 85/474）。
 
             // 头像 + 名字 / 版本
             var body = Ui.Row();
