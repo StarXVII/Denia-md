@@ -704,8 +704,9 @@ namespace DeniaMd.Shell
             settings.style.marginRight = 8;
             actions.Add(settings);
 
+            // 「收起窗口」收起的是这张「我的」卡片，不是最小化整个程序
             var collapse = Ui.ImageButton("UI/my-panel/btn_collapse_full", null, 110, 22, 0,
-                "收起窗口", () => { CloseMyPanel(); WindowControls.Minimize(); });
+                "收起窗口", CloseMyPanel);
             actions.Add(collapse);
 
             card.Add(actions);
@@ -765,8 +766,32 @@ namespace DeniaMd.Shell
 
         private void CloseMyPanel()
         {
-            _myPanel?.RemoveFromHierarchy();
+            var panel = _myPanel;
+            if (panel == null) return;
+
+            // 先置空，避免动画期间重复点击又叠一层
             _myPanel = null;
+
+            var card = panel.Q("mm-my-panel");
+            if (card == null)
+            {
+                panel.RemoveFromHierarchy();
+                return;
+            }
+
+            // 与升起对称：往下落 + 淡出，动画结束再摘掉
+            card.style.transitionProperty = new System.Collections.Generic.List<StylePropertyName>
+            {
+                new StylePropertyName("translate"), new StylePropertyName("opacity"),
+            };
+            card.style.transitionDuration = new System.Collections.Generic.List<TimeValue>
+            {
+                new TimeValue(140, TimeUnit.Millisecond), new TimeValue(140, TimeUnit.Millisecond),
+            };
+            card.style.translate = new Translate(0, 14);
+            card.style.opacity = 0;
+
+            panel.schedule.Execute(() => panel.RemoveFromHierarchy()).ExecuteLater(150);
         }
 
         /// <summary>按高度等比铺一张贴图的小元素（面板里的标题/文字）。</summary>
