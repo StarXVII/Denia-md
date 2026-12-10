@@ -62,6 +62,7 @@ namespace DeniaMd.Shell
                 ApplyStartupScroll(shell);
                 ApplyStartupMyPanel(shell);
                 ApplyStartupFind(shell);
+                RunPickerSelfTest();
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
 
@@ -223,6 +224,25 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常保持默认缩放
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-picker-selftest</c> 只验 COM 绑定，不弹窗。</summary>
+        private static void RunPickerSelfTest()
+        {
+            try
+            {
+                var on = false;
+                foreach (var a in Environment.GetCommandLineArgs())
+                    if (string.Equals(a, "-denia-picker-selftest", StringComparison.OrdinalIgnoreCase)) on = true;
+                if (!on) return;
+
+                if (FilePickerFactory.Current is WindowsFilePicker win) win.SelfTest();
+                else SecureLog.Info("[Picker] 当前不是 Windows 实现，跳过自检");
+            }
+            catch
+            {
+                // 自检失败不影响启动
             }
         }
 

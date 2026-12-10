@@ -177,11 +177,11 @@ namespace DeniaMd.Shell
             // 四个按钮点开后的胶囊尺寸才完全一致；「文件」的负外边距维持它在条上的原位
             var fileTab = MenuButton("UI/menu/label_file", new Ui.MenuEntry[]
             {
-                new Ui.MenuEntry("打开…", () => Notify("文件选择器尚未接入，可直接点击左侧文档列表"),
+                new Ui.MenuEntry("打开…", OpenViaPicker,
                     artIcon: "UI/menu/icon_folder", artLabel: "UI/menu/label_open"),
                 new Ui.MenuEntry("保存", Save,
                     artIcon: "UI/menu/icon_save", artLabel: "UI/menu/label_save"),
-                new Ui.MenuEntry("另存为…", () => Notify("编辑功能将于 M2 开放"),
+                new Ui.MenuEntry("另存为…", SaveAs,
                     artIcon: "UI/menu/icon_save_as", artLabel: "UI/menu/label_save_as"),
                 new Ui.MenuEntry("重新载入", () => { if (!string.IsNullOrEmpty(_currentPath)) OpenDocument(_currentPath); },
                     artIcon: "UI/menu/icon_reload", artLabel: "UI/menu/label_reload"),
@@ -197,7 +197,7 @@ namespace DeniaMd.Shell
             {
                 new Ui.MenuEntry("撤销", Undo, artIcon: "UI/menu/icon_undo", artLabel: "UI/menu/label_undo"),
                 new Ui.MenuEntry("重做", Redo, artIcon: "UI/menu/icon_redo", artLabel: "UI/menu/label_redo"),
-                new Ui.MenuEntry("查找", () => Notify("编辑功能将于 M2 开放"),
+                new Ui.MenuEntry("查找", () => OpenFind(false),
                     artIcon: "UI/menu/icon_search", artLabel: "UI/menu/label_find"),
             }, art: Ui.MenuArt.Edit));
             menus.Add(MenuButton("UI/editor/label_view", new Ui.MenuEntry[]
@@ -249,7 +249,7 @@ namespace DeniaMd.Shell
             saveAsWrap.style.marginLeft = 9;
 
             var saveAs = Ui.ImageButton("UI/editor/btn_rect_active", "UI/editor/label_save_as_active_white",
-                52, 26, 14, "Ctrl+Shift+S", () => Notify("编辑功能将于 M2 开放"));
+                52, 26, 14, "Ctrl+Shift+S", SaveAs);
             saveAsWrap.Add(saveAs);
 
             var star = new VisualElement();
@@ -1480,6 +1480,65 @@ namespace DeniaMd.Shell
             var name = string.IsNullOrEmpty(_currentPath) ? AppInfo.DisplayName : Path.GetFileName(_currentPath);
             var mark = _model.IsDirty ? " •" : string.Empty;
             _windowTitle.text = name + mark + " - " + AppInfo.DisplayName;
+        }
+
+        /// <summary>用系统对话框打开文档。</summary>
+        private void OpenViaPicker()
+        {
+            var picker = FilePickerFactory.Current;
+            if (!picker.IsSupported)
+            {
+                Notify("当前平台暂不支持文件对话框，可直接点击左侧文档列表");
+                return;
+            }
+
+            var path = picker.PickOpenFile("打开 Markdown 文档", "md");
+            if (string.IsNullOrEmpty(path)) return;   // 用户取消
+
+            OpenDocument(path);
+        }
+
+        /// <summary>另存为：写盘后把当前文档切到新路径，脏标记归零。</summary>
+        private void SaveAs()
+        {
+            var picker = FilePickerFactory.Current;
+            if (!picker.IsSupported)
+            {
+                Notify("当前平台暂不支持文件对话框");
+                return;
+            }
+
+            var suggested = string.IsNullOrEmpty(_currentPath)
+                ? "未命名.md"
+                : Path.GetFileName(_currentPath);
+
+            var target = picker.PickSaveFile("另存为", suggested, "md");
+            if (string.IsNullOrEmpty(target)) return;   // 用户取消
+
+            try
+            {
+                TextFileReader.WriteAllText(target, _model.Text, _model.Encoding);
+
+                // 切到新文件：Load 会重置撤销栈，语义上正确（换文件了）
+                _currentPath = target;
+                _model.Load(target, _model.Text, _model.Encoding);
+                _draft?.Clear();
+                _lastDraftText = null;
+
+                if (_windowTitle != null)
+                    _windowTitle.text = Path.GetFileName(target) + " - " + AppInfo.DisplayName;
+
+                PushRecent(target);
+                RebuildFileList();
+                UpdateTitle();
+                UpdateStatus();
+                Notify("已另存为 " + Path.GetFileName(target));
+            }
+            catch (Exception e)
+            {
+                SecureLog.Error("[Shell] 另存为失败: " + target, e);
+                Notify("另存为失败：" + e.Message);
+            }
         }
 
         /// <summary>每秒检查一次：脏 + 空闲够久 + 内容有变化才写草稿。</summary>

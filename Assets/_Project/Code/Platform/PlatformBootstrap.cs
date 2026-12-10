@@ -21,6 +21,11 @@ namespace DeniaMd.Platform
                 sandbox = Application.persistentDataPath;
 
             Services.RegisterStorage(new StoragePaths(info, sandbox));
+
+            // 文件对话框只有 Windows 走原生 COM 实现；其它平台保持 NullFilePicker
+            // （明确返回「不支持」，上层据此给出提示而不是静默失败）
+            if (info.Os == HostOs.Windows)
+                FilePickerFactory.Register(new WindowsFilePicker());
         }
     }
 }
