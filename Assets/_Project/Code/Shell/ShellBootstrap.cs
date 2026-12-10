@@ -55,6 +55,7 @@ namespace DeniaMd.Shell
 
                 ApplyStartupMode(shell);
                 ApplyStartupScroll(shell);
+                ApplyStartupMyPanel(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
 
@@ -216,6 +217,24 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常保持默认缩放
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片。</summary>
+        private static void ApplyStartupMyPanel(AppShell shell)
+        {
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                {
+                    if (!string.Equals(a, "-denia-my-panel", StringComparison.OrdinalIgnoreCase)) continue;
+                    shell.DebugOpenMyPanel();
+                    return;
+                }
+            }
+            catch
+            {
+                // 参数异常忽略
             }
         }
 

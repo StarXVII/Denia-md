@@ -19,7 +19,8 @@ OUTPUT_DIR = r"D:\clone\Denia-md\Logs\my_panel_assets"
 ZIP_NAME = os.path.join(OUTPUT_DIR, "my_panel_assets.zip")
 
 ALPHA_THRESHOLD = 10
-PAD = 2
+# 不加内边距：面板行下方紧贴说明文字，补 2px 会把标注顶端裁进来
+PAD = 0
 
 NAMES_ICONS = ["avatar_my_circle.png", "icon_settings.png", "icon_collapse.png"]
 NAMES_LABELS = ["label_my.png", "label_username.png", "label_settings.png", "label_collapse_window.png"]
@@ -30,7 +31,9 @@ NAMES_PANELS = ["panel_my_empty.png", "panel_my_with_shadow.png", "panel_my_refe
 BAND_ICONS = (272, 480)
 BAND_TEXT = (681, 756)     # 文字 + 版本号混在一起
 BAND_BUTTONS = (900, 977)
-BAND_PANELS = (1172, 1641)
+# 下边界收在 1608：原图 1610 之后是「面板底盒带阴影」那行说明文字，
+# 收到 1641 会把标注一起裁进素材
+BAND_PANELS = (1172, 1600)
 
 
 def runs(flags):

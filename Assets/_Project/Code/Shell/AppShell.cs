@@ -62,6 +62,8 @@ namespace DeniaMd.Shell
         private MarkdownEditor _editor;
         private VisualElement _editorPane;
         private ScrollView _previewScroll;
+        private VisualElement _profileRow;
+        private VisualElement _myPanel;
         private VisualElement _previewHost;
         private VisualElement _scrollTrack;
         private VisualElement _scrollThumb;
@@ -436,6 +438,9 @@ namespace DeniaMd.Shell
         /// <summary>调试用：<c>-denia-menu [序号]</c> 启动即展开指定菜单，供菜单回归截图。</summary>
         public void DebugOpenMenu(int index = 0) => OpenMenu(index);
 
+        /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片，供截图回归。</summary>
+        public void DebugOpenMyPanel() => ToggleMyPanel();
+
         private void OnModeChanged(int index)
         {
             _mode = index switch
@@ -626,7 +631,159 @@ namespace DeniaMd.Shell
             texts.Add(Ui.Text(T.VersionLabel, "mm-profile__version"));
 
             row.Add(texts);
+
+            // 点击头像 / 名字 → 从底部升起「我的」卡片
+            _profileRow = row;
+            row.pickingMode = PickingMode.Position;
+            row.RegisterCallback<ClickEvent>(_ => ToggleMyPanel());
             return row;
+        }
+
+        /// <summary>
+        /// 「我的」卡片：贴着左下角用户块从底部升起。
+        /// 素材：panel_my_with_shadow 作底（自带标题条与投影），
+        /// 标题、用户名、版本号、两个按钮都是切好的图片。
+        /// </summary>
+        private void ToggleMyPanel()
+        {
+            if (_myPanel != null)
+            {
+                CloseMyPanel();
+                return;
+            }
+
+            if (_profileRow == null) return;
+
+            var host = _root;
+            var card = new VisualElement { name = "mm-my-panel" };
+            card.style.position = Position.Absolute;
+            card.style.width = 264;
+            card.style.height = 150;
+            Ui.SetBackground(card, "UI/my-panel/panel_my_with_shadow", stretch: true);
+
+            // 标题条占素材高度的 18%（实测分隔线在 85/474）
+            // 用一行容器居中，绝对定位 + alignSelf 对定宽元素不生效
+            var header = Ui.Row();
+            header.style.height = 28;
+            header.style.justifyContent = Justify.Center;
+            header.style.alignItems = Align.Center;
+            header.Add(PanelImage("UI/my-panel/label_my", 13));
+            card.Add(header);
+
+            // 头像 + 名字 / 版本
+            var body = Ui.Row();
+            body.style.position = Position.Absolute;
+            body.style.left = 16;
+            body.style.right = 16;
+            body.style.top = 31;
+            body.style.height = 62;
+            body.style.alignItems = Align.Center;
+
+            var avatar = new VisualElement { pickingMode = PickingMode.Ignore };
+            avatar.style.width = 54;
+            avatar.style.height = 54;
+            avatar.style.flexShrink = 0;
+            avatar.style.marginRight = 12;
+            Ui.SetBackground(avatar, "UI/my-panel/avatar_my_circle");
+            body.Add(avatar);
+
+            var texts = Ui.Column();
+            texts.style.justifyContent = Justify.Center;
+            texts.Add(PanelImage("UI/my-panel/label_username", 21));
+            var version = PanelImage("UI/my-panel/label_version", 12);
+            version.style.marginTop = 2;
+            texts.Add(version);
+            body.Add(texts);
+
+            card.Add(body);
+
+            // 两个胶囊按钮：素材本身已含图标 + 文字
+            var actions = Ui.Row();
+            actions.style.position = Position.Absolute;
+            actions.style.left = 16;
+            actions.style.right = 16;
+            actions.style.bottom = 17;
+            actions.style.height = 22;
+
+            var settings = Ui.ImageButton("UI/my-panel/btn_settings_full", null, 110, 22, 0,
+                "设置", () => { CloseMyPanel(); Notify("设置面板待接入"); });
+            settings.style.marginRight = 8;
+            actions.Add(settings);
+
+            var collapse = Ui.ImageButton("UI/my-panel/btn_collapse_full", null, 110, 22, 0,
+                "收起窗口", () => { CloseMyPanel(); WindowControls.Minimize(); });
+            actions.Add(collapse);
+
+            card.Add(actions);
+
+            // 浮层：点外部关闭
+            var overlay = new VisualElement { name = "mm-my-overlay" };
+            overlay.style.position = Position.Absolute;
+            overlay.style.left = 0;
+            overlay.style.right = 0;
+            overlay.style.top = 0;
+            overlay.style.bottom = 0;
+            overlay.Add(card);
+
+            void Dismiss(PointerDownEvent evt)
+            {
+                if (card.worldBound.Contains(evt.position)) return;
+                CloseMyPanel();
+            }
+
+            overlay.RegisterCallback<PointerDownEvent>(Dismiss);
+            host.Add(overlay);
+            _myPanel = overlay;
+
+            // 落位：贴在用户块上方，越界时往回收
+            void Place()
+            {
+                var pb = _profileRow.worldBound;
+                var hb = host.worldBound;
+                if (pb.height <= 0) return;
+
+                var left = pb.x - hb.x;
+                var maxLeft = hb.width - card.style.width.value.value - 8;
+                card.style.left = Mathf.Max(8, Mathf.Min(left, maxLeft));
+                card.style.bottom = (hb.yMax - pb.yMin) + 10;
+            }
+
+            Place();
+            card.RegisterCallback<GeometryChangedEvent>(_ => Place());
+
+            // 从下方升起 + 淡入
+            card.style.transitionProperty = new System.Collections.Generic.List<StylePropertyName>
+            {
+                new StylePropertyName("translate"), new StylePropertyName("opacity"),
+            };
+            card.style.transitionDuration = new System.Collections.Generic.List<TimeValue>
+            {
+                new TimeValue(190, TimeUnit.Millisecond), new TimeValue(190, TimeUnit.Millisecond),
+            };
+            card.style.translate = new Translate(0, 14);
+            card.style.opacity = 0;
+            card.schedule.Execute(() =>
+            {
+                card.style.translate = new Translate(0, 0);
+                card.style.opacity = 1;
+            }).ExecuteLater(20);
+        }
+
+        private void CloseMyPanel()
+        {
+            _myPanel?.RemoveFromHierarchy();
+            _myPanel = null;
+        }
+
+        /// <summary>按高度等比铺一张贴图的小元素（面板里的标题/文字）。</summary>
+        private static VisualElement PanelImage(string path, float height)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore };
+            e.style.height = height;
+            e.style.width = height * Ui.TextureAspect(path);
+            e.style.flexShrink = 0;
+            Ui.SetBackground(e, path);
+            return e;
         }
 
         private VisualElement BuildCenter()
