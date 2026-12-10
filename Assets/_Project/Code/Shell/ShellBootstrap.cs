@@ -1,6 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
 using DeniaMd.Core;
+using DeniaMd.Platform;
 using DeniaMd.Theme;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -44,6 +46,9 @@ namespace DeniaMd.Shell
 
                 var shell = new AppShell(root, theme);
                 shell.Build();
+
+                // 去掉系统标题栏（仅 Windows 播放器；编辑器与其它平台是空操作）
+                root.schedule.Execute(WindowControls.ApplyBorderless).ExecuteLater(60);
 
                 var path = ResolveStartupDocument();
                 if (!string.IsNullOrEmpty(path)) shell.OpenDocument(path);
@@ -214,13 +219,20 @@ namespace DeniaMd.Shell
             }
         }
 
-        /// <summary>调试用：<c>-denia-menu</c> 启动即展开文件菜单，供菜单回归截图。</summary>
+        /// <summary>调试用：<c>-denia-menu [序号]</c> 启动即展开指定菜单（0=文件 1=编辑 2=视图 3=帮助）。</summary>
         private static void ApplyStartupMenu(AppShell shell)
         {
-            foreach (var a in Environment.GetCommandLineArgs())
+            var args = Environment.GetCommandLineArgs();
+            for (var i = 0; i < args.Length; i++)
             {
-                if (!string.Equals(a, "-denia-menu", StringComparison.OrdinalIgnoreCase)) continue;
-                shell.DebugOpenMenu();
+                if (!string.Equals(args[i], "-denia-menu", StringComparison.OrdinalIgnoreCase)) continue;
+
+                var index = 0;
+                if (i + 1 < args.Length &&
+                    int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                    index = parsed;
+
+                shell.DebugOpenMenu(index);
                 return;
             }
         }

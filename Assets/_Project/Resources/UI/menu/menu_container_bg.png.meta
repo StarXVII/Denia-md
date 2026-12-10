@@ -1,22 +1,10 @@
 fileFormatVersion: 2
-guid: 287baa441f46d8941ae75b1b9b5b4ad1
+guid: c0f68d149c86469ab0ee44f83b359ec0
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -751971540819041565
+      213: -3790404316116043693
     second: menu_container_bg_0
-  - first:
-      213: 7815473536773927497
-    second: menu_container_bg_1
-  - first:
-      213: 7564519433331984616
-    second: menu_container_bg_2
-  - first:
-      213: -6944233755292243020
-    second: menu_container_bg_3
-  - first:
-      213: -7693055153589678005
-    second: menu_container_bg_4
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -58,7 +46,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 2
+  spriteMode: 1
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 0
@@ -155,75 +143,9 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 73
-        width: 435
-        height: 525
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 3e227442ed57095f0800000000000000
-      internalID: -751971540819041565
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: menu_container_bg_1
-      rect:
-        serializedVersion: 2
-        x: 253
-        y: 50
-        width: 6
-        height: 6
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 94230e606c3267c60800000000000000
-      internalID: 7815473536773927497
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: menu_container_bg_2
-      rect:
-        serializedVersion: 2
-        x: 262
-        y: 46
-        width: 9
-        height: 8
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 8e8ca4898529af860800000000000000
-      internalID: 7564519433331984616
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: menu_container_bg_3
-      rect:
-        serializedVersion: 2
-        x: 111
         y: 0
-        width: 90
-        height: 49
+        width: 474
+        height: 602
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -232,30 +154,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 4bb6782113021af90800000000000000
-      internalID: -6944233755292243020
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: menu_container_bg_4
-      rect:
-        serializedVersion: 2
-        x: 196
-        y: 0
-        width: 126
-        height: 48
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b409ccce817cc3590800000000000000
-      internalID: -7693055153589678005
+      spriteID: 358bbce5b57c56bc0800000000000000
+      internalID: -3790404316116043693
       vertices: []
       indices: 
       edges: []
@@ -264,7 +164,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: 5e97eb03825dee720800000000000000
     internalID: 0
     vertices: []
     indices: 
@@ -274,11 +174,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      menu_container_bg_0: -751971540819041565
-      menu_container_bg_1: 7815473536773927497
-      menu_container_bg_2: 7564519433331984616
-      menu_container_bg_3: -6944233755292243020
-      menu_container_bg_4: -7693055153589678005
+      menu_container_bg_0: -3790404316116043693
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

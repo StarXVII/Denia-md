@@ -35,6 +35,11 @@ ROW_NAMES = [
     ["menu_container_bg.png", "menu_shadow.png", "menu_container_with_shadow.png"],
 ]
 
+# 容器行（ROW_NAMES 第 5 行）的素材正下方紧贴素材表的说明文字（「菜单背景框」等），
+# 中间没有透明间隙：阴影的柔和下沿一直淡到文字笔画里，纯靠 alpha 分不开。
+# 实测文字从 y=1613 开始；裁切框还会再往下带 PAD+1 行，所以上限取 1610。
+ROW_Y1_CAP = {4: 1610}
+
 
 def runs(flags):
     out, start = [], None
@@ -66,6 +71,11 @@ def main():
     asset_bands = bands[1::2]
     if len(asset_bands) != 5:
         raise SystemExit(f"行带数量异常：素材行 {len(asset_bands)} 个（预期 5）。请检查素材表结构。")
+
+    asset_bands = [
+        (y0, min(y1, ROW_Y1_CAP[idx])) if idx in ROW_Y1_CAP else (y0, y1)
+        for idx, (y0, y1) in enumerate(asset_bands)
+    ]
 
     saved = []
     for row_idx, (y0, y1) in enumerate(asset_bands):

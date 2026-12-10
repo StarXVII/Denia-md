@@ -11,6 +11,7 @@
 | `slice_menu_icons_assets.py` | 菜单图标与底盒 | `Resources/UI/menu/` + `Resources/menu-icons/` | 25 |
 | `slice_my_panel_assets.py` | 「我的」面板 | `Resources/UI/my-panel/` | 15 |
 | `slice_scrollbar_assets.py` | 垂直滚动条 | `Resources/UI/scrollbar/` | 4 |
+| `slice_window_controls_assets.py` | 窗口控制按钮 | `Resources/UI/window/` | 6 |
 
 ## 怎么跑
 
@@ -199,3 +200,30 @@ Denia 那一列最高块是 681-714（标签），剩余 730-756（版本号）�
 
 切分方式沿用原脚本的「取最高行带」——本图最高行带 1180px 就是组件行，
 其余三行是标题与中英文标注，实测成立。
+
+
+---
+
+## 第六张表：窗口控制按钮（`slice_window_controls_assets.py`）
+
+产物在 `Assets/_Project/Resources/UI/window/`，6 个：
+
+| 组 | 文件 | 说明 |
+|---|---|---|
+| 图案 3 | glyph_close / glyph_minimize / glyph_maximize | × − ＋，深红 / 橄榄 / 墨绿 |
+| 本体 3 | btn_close_base / btn_minimize_base / btn_maximize_base | 红 / 黄 / 绿 实心圆，446px |
+
+**组合方式**：本体当底图，图案叠在上面居中 —— 和工具栏按钮同一套 `Ui.ImagePlate`。
+
+### 本表的差异
+
+- **用 alpha 判前景**。源图是 RGBA 透明底，原脚本的 `extract_crisp_transparent`
+  按「与纯白差」反解 alpha 与色值，对透明底的图会算出大片假前景。
+  源图 alpha 已经准确，直接裁 RGBA 即可。
+- **行带用实测索引**。原脚本标题识别要求高度 ≤50，本图标题行实测 71px，两个都漏检。
+
+### 尺寸提示
+
+素材是 2304 宽的表，圆形本体 446px。实际用在 42px 标题栏里应该缩到 **13~15px**，
+此时图案只有 5~7px，`glyph_*` 缩到那个尺寸基本看不清——如果需要清晰图案，
+要么把标题栏的窗口按钮做大，要么单独出一份小尺寸图案。

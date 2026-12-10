@@ -443,11 +443,11 @@ namespace DeniaMd.Tests
             host.Add(anchor);
 
             var closed = false;
-            DeniaMd.Shell.Ui.ShowMenu(host, anchor, new (string, System.Action, string, bool)[]
+            DeniaMd.Shell.Ui.ShowMenu(host, anchor, new DeniaMd.Shell.Ui.MenuEntry[]
             {
-                ("打开", () => { }, "open", false),
-                ("-", null, null, false),
-                ("退出", () => { }, "exit", true),
+                new DeniaMd.Shell.Ui.MenuEntry("打开", () => { }, "open"),
+                DeniaMd.Shell.Ui.MenuEntry.Separator,
+                new DeniaMd.Shell.Ui.MenuEntry("退出", () => { }, "exit", true),
             }, SkinTokens.Default, () => closed = true);
 
             var popup = host.Q<VisualElement>("shell-popup");

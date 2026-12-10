@@ -1,0 +1,104 @@
+using System;
+using System.Runtime.InteropServices;
+using UnityEngine;
+
+namespace DeniaMd.Platform
+{
+    /// <summary>
+    /// Windows 无边框窗口控制：去掉系统标题栏后补上最小化 / 最大化 / 拖动。
+    /// 编辑器内与非 Windows 平台一律空操作——编辑器主窗口不属于本应用，绝不能改它的窗口样式。
+    /// </summary>
+    public static class WindowControls
+    {
+        private const int GwlStyle = -16;
+        private const long WsPopup = 0x80000000L;
+        private const long WsCaption = 0x00C00000L;
+        private const long WsThickFrame = 0x00040000L;
+        private const long WsMinimizeBox = 0x00020000L;
+        private const long WsMaximizeBox = 0x00010000L;
+        private const long WsSysMenu = 0x00080000L;
+        private const uint WmNcLButtonDown = 0x00A1;
+        private const int HtCaption = 2;
+        private const int SwMinimize = 6;
+        private const int SwMaximize = 3;
+        private const int SwRestore = 9;
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoZOrder = 0x0004;
+        private const uint SwpFrameChanged = 0x0020;
+
+        private static bool Available =>
+            !Application.isEditor && Application.platform == RuntimePlatform.WindowsPlayer;
+
+        /// <summary>
+        /// 去掉标题栏与边框绘制，保留 WS_THICKFRAME（拖边缩放、贴边分屏、最大化不压任务栏）
+        /// 与 WS_SYSMENU（Alt+F4、任务栏菜单）。
+        /// </summary>
+        public static void ApplyBorderless()
+        {
+            if (!Available) return;
+            var hwnd = Hwnd();
+            if (hwnd == IntPtr.Zero) return;
+
+            var style = GetStyle(hwnd);
+            style &= ~(WsCaption | WsMinimizeBox | WsMaximizeBox);
+            style |= WsPopup | WsThickFrame | WsMinimizeBox | WsMaximizeBox | WsSysMenu;
+            SetStyle(hwnd, style);
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                SwpNoMove | SwpNoSize | SwpNoZOrder | SwpFrameChanged);
+        }
+
+        public static void Minimize()
+        {
+            if (!Available) return;
+            var hwnd = Hwnd();
+            if (hwnd != IntPtr.Zero) ShowWindow(hwnd, SwMinimize);
+        }
+
+        public static void ToggleMaximize()
+        {
+            if (!Available) return;
+            var hwnd = Hwnd();
+            if (hwnd == IntPtr.Zero) return;
+            ShowWindow(hwnd, IsZoomed(hwnd) ? SwRestore : SwMaximize);
+        }
+
+        /// <summary>把拖动交给系统：获得贴边分屏、跨屏，以及最大化状态下拖拽自动还原。</summary>
+        public static void BeginDrag()
+        {
+            if (!Available) return;
+            var hwnd = Hwnd();
+            if (hwnd == IntPtr.Zero) return;
+            ReleaseCapture();
+            SendMessage(hwnd, WmNcLButtonDown, new IntPtr(HtCaption), IntPtr.Zero);
+        }
+
+        private static IntPtr Hwnd()
+        {
+            var h = GetActiveWindow();
+            return h != IntPtr.Zero ? h : GetForegroundWindow();
+        }
+
+        private static long GetStyle(IntPtr hwnd) => IntPtr.Size == 8
+            ? GetWindowLongPtrW(hwnd, GwlStyle).ToInt64()
+            : GetWindowLongW(hwnd, GwlStyle);
+
+        private static void SetStyle(IntPtr hwnd, long style)
+        {
+            if (IntPtr.Size == 8) SetWindowLongPtrW(hwnd, GwlStyle, new IntPtr(style));
+            else SetWindowLongW(hwnd, GwlStyle, new IntPtr((int)style));
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLongW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    }
+}

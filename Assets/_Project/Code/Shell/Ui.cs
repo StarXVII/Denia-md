@@ -599,12 +599,116 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>
-        /// 下拉菜单浮层：白底圆角卡片 + 线性图标条目，悬停行变粉并露出星芒；
-        /// 点外部或选中条目即关闭。面板对齐窗口左边距、落在格式工具栏下方（样例图）。
+        /// 菜单条目。<paramref name="artLabel"/> 非空时整条用贴图渲染（<c>icon_*</c> + <c>label_*</c>），
+        /// 否则退回文字 + <c>menu-icons/</c> 白色字形。
+        /// </summary>
+        public readonly struct MenuEntry
+        {
+            public readonly string Label;
+            public readonly Action Action;
+            public readonly string Icon;
+            public readonly bool Accent;
+            public readonly string ArtIcon;
+            public readonly string ArtLabel;
+
+            public MenuEntry(string label, Action action, string icon = null, bool accent = false,
+                string artIcon = null, string artLabel = null)
+            {
+                Label = label;
+                Action = action;
+                Icon = icon;
+                Accent = accent;
+                ArtIcon = artIcon;
+                ArtLabel = artLabel;
+            }
+
+            public static MenuEntry Separator => new MenuEntry("-", null);
+
+            public bool IsSeparator => Action == null && Label == "-";
+        }
+
+        /// <summary>
+        /// 贴图态菜单的容器规格。容器贴图是定尺素材，浮层尺寸必须锁成它的宽高比，
+        /// 否则圆角、描边和阴影都会被拉伸；内边距按面板在素材里的内缩量留。
+        /// </summary>
+        public readonly struct MenuArt
+        {
+            public readonly string Container;
+            public readonly string HoverBg;
+            public readonly float Width;
+            public readonly float Height;
+            public readonly float PadLeft;
+            public readonly float PadRight;
+            public readonly float PadTop;
+            public readonly float PadBottom;
+            public readonly float ItemHeight;
+            public readonly float ItemGap;
+            public readonly float LabelHeight;
+            public readonly Justify Justify;
+            public readonly float Left;
+            public readonly float TopOffset;
+
+            public MenuArt(string container, string hoverBg, float width, float height,
+                float padLeft, float padRight, float padTop, float padBottom,
+                float itemHeight, float itemGap, float labelHeight, Justify justify,
+                float left = 7f, float topOffset = -4f)
+            {
+                Container = container;
+                HoverBg = hoverBg;
+                Width = width;
+                Height = height;
+                PadLeft = padLeft;
+                PadRight = padRight;
+                PadTop = padTop;
+                PadBottom = padBottom;
+                ItemHeight = itemHeight;
+                ItemGap = itemGap;
+                LabelHeight = labelHeight;
+                Justify = justify;
+                Left = left;
+                TopOffset = topOffset;
+            }
+
+            public bool IsEmpty => string.IsNullOrEmpty(Container);
+
+            // 「文件」用完整的 474×558 容器（面板占 x 22~450、y 7~525）；
+            // 「编辑/视图」用同一容器裁去中段后拼接的 474×331 版，面板边距、圆角、阴影同源。
+            private const string ContainerArt = "UI/menu/menu_container_with_shadow";
+            private const string ContainerArt3 = "UI/menu/menu_container_with_shadow_3item";
+
+            /// <summary>「文件」：5 条 + 分割线，刚好填满面板。</summary>
+            public static readonly MenuArt File = new MenuArt(
+                ContainerArt, "UI/menu/item_hover_bg",
+                159f, 187f, 14f, 15f, 9f, 18f, 28f, 1f, 14f, Justify.FlexStart);
+
+            /// <summary>「编辑」：3 条。高度 = 3 个按钮 + 上下留白（9/18，与「文件」的面板边距一致）。</summary>
+            public static readonly MenuArt Edit = new MenuArt(
+                ContainerArt3, "UI/menu/item_active_bg",
+                159f, 111f, 14f, 15f, 9f, 18f, 28f, 0f, 14f, Justify.FlexStart);
+
+            /// <summary>「视图」：同尺寸，但「切换皮肤（下一套）」在 130 宽的内容里放不下 14px 文字
+            /// ——悬停底图的星芒占右侧 17%，14px 文字会一路压上去并溢出条目，只能降到 11px。</summary>
+            public static readonly MenuArt View = new MenuArt(
+                ContainerArt3, "UI/menu/item_active_bg",
+                159f, 111f, 14f, 15f, 9f, 18f, 28f, 0f, 11f, Justify.FlexStart);
+
+            /// <summary>「帮助」：只有「关于 Denia-md」一条。容器用不带阴影的 menu_container_bg，
+            /// 已按「裁掉中段、上下拼接」压到一个按钮的高度（面板仍与其余菜单同宽）。
+            /// 该素材面板几乎贴边（x3/y3 起），落位比其余菜单向右下微调，使面板外沿对齐。</summary>
+            public static readonly MenuArt About = new MenuArt(
+                "UI/menu/menu_container_bg", "UI/menu/item_active_bg",
+                146f, 44f, 7f, 7f, 8f, 8f, 28f, 0f, 12f, Justify.Center,
+                left: 13.4f, topOffset: -2.7f);
+        }
+
+        /// <summary>
+        /// 下拉菜单浮层。两种形态：传了 <paramref name="art"/> 就整块用美术素材铺，
+        /// 否则是代码绘制的卡片。点外部或选中条目即关闭。
+        /// 面板对齐窗口左边距、落在格式工具栏下方（样例图）。
         /// </summary>
         public static void ShowMenu(VisualElement host, VisualElement anchor,
-            IReadOnlyList<(string label, Action action, string icon, bool accent)> items,
-            Theme.SkinTokens t, Action onClose = null)
+            IReadOnlyList<MenuEntry> items, Theme.SkinTokens t, Action onClose = null,
+            MenuArt art = default)
         {
             if (host == null || anchor == null || items == null || items.Count == 0) return;
 
@@ -615,19 +719,142 @@ namespace DeniaMd.Shell
                 existing.RemoveFromHierarchy();
             }
 
+            VisualElement wrap = null;
+
+            void Close()
+            {
+                wrap.RemoveFromHierarchy();
+                host.UnregisterCallback<PointerDownEvent>(Dismiss);
+                (wrap.userData as Action)?.Invoke();
+            }
+
+            // 点外部关闭
+            void Dismiss(PointerDownEvent evt)
+            {
+                if (wrap.worldBound.Contains(evt.position)) return;
+                Close();
+            }
+
+            wrap = art.IsEmpty ? BuildTextMenu(items, t, Close) : BuildArtMenu(items, art, Close);
+            wrap.name = "shell-popup";
+            wrap.userData = onClose;
+            wrap.style.position = Position.Absolute;
+
+            host.Add(wrap);
+            Theme.SkinBinder.Bind(wrap, t);
+
+            // 构建期 worldBound 还是 0，等首次布局后再落位
+            void Place()
+            {
+                var hb = host.worldBound;
+                var tb = host.Q<VisualElement>(className: "mm-toolbar");
+                var below = tb != null ? tb.worldBound.yMax : anchor.worldBound.yMax;
+                wrap.style.left = art.IsEmpty ? t.SpacingM : art.Left;
+                wrap.style.top = below - hb.y + (art.IsEmpty ? 6 : art.TopOffset);
+            }
+            Place();
+            wrap.RegisterCallback<GeometryChangedEvent>(_ => Place());
+
+            host.RegisterCallback<PointerDownEvent>(Dismiss, TrickleDown.TrickleDown);
+        }
+
+        private static VisualElement BuildArtMenu(IReadOnlyList<MenuEntry> items, MenuArt art, Action close)
+        {
+            var popup = new VisualElement();
+            popup.AddToClassList("mm-menu-art");
+            popup.style.width = art.Width;
+            popup.style.height = art.Height;
+            popup.style.flexDirection = FlexDirection.Column;
+            popup.style.justifyContent = art.Justify;
+            popup.style.paddingLeft = art.PadLeft;
+            popup.style.paddingRight = art.PadRight;
+            popup.style.paddingTop = art.PadTop;
+            popup.style.paddingBottom = art.PadBottom;
+            SetBackground(popup, art.Container, stretch: true);
+
+            foreach (var entry in items)
+            {
+                if (entry.IsSeparator)
+                {
+                    var sep = new VisualElement { pickingMode = PickingMode.Ignore };
+                    sep.AddToClassList("mm-menu-art__sep");
+                    sep.style.height = 4;
+                    sep.style.marginTop = 5;
+                    sep.style.marginBottom = 6;
+                    SetBackground(sep, "UI/menu/menu_separator", stretch: true);
+                    popup.Add(sep);
+                    continue;
+                }
+
+                popup.Add(ArtMenuItem(entry, art, () =>
+                {
+                    close();
+                    entry.Action?.Invoke();
+                }));
+            }
+
+            return popup;
+        }
+
+        private static VisualElement ArtMenuItem(MenuEntry entry, MenuArt art, Action activate)
+        {
+            var item = new VisualElement();
+            item.AddToClassList("mm-menu-art__item");
+            item.style.flexDirection = FlexDirection.Row;
+            item.style.alignItems = Align.Center;
+            item.style.height = art.ItemHeight;
+            item.style.minHeight = art.ItemHeight;
+            item.style.marginBottom = art.ItemGap;
+            item.style.paddingLeft = 8;
+
+            // 悬停底图先加进来：UI Toolkit 按 DOM 顺序绘制，它在图标与文字之下
+            var hover = new VisualElement { pickingMode = PickingMode.Ignore };
+            hover.style.position = Position.Absolute;
+            hover.style.left = 0;
+            hover.style.right = 0;
+            hover.style.top = 0;
+            hover.style.bottom = 0;
+            hover.style.display = DisplayStyle.None;
+            SetBackground(hover, art.HoverBg, stretch: true);
+            item.Add(hover);
+
+            if (!string.IsNullOrEmpty(entry.ArtIcon))
+            {
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.style.height = 14;
+                icon.style.width = 14 * TextureAspect(entry.ArtIcon);
+                icon.style.marginRight = 8;
+                icon.style.flexShrink = 0;
+                SetBackground(icon, entry.ArtIcon);
+                item.Add(icon);
+            }
+
+            var label = new VisualElement { pickingMode = PickingMode.Ignore };
+            label.style.height = art.LabelHeight;
+            label.style.width = art.LabelHeight * TextureAspect(entry.ArtLabel);
+            label.style.flexShrink = 0;
+            SetBackground(label, entry.ArtLabel);
+            item.Add(label);
+
+            item.RegisterCallback<PointerEnterEvent>(_ => hover.style.display = DisplayStyle.Flex);
+            item.RegisterCallback<PointerLeaveEvent>(_ => hover.style.display = DisplayStyle.None);
+            item.RegisterCallback<ClickEvent>(_ => activate());
+
+            return item;
+        }
+
+        private static VisualElement BuildTextMenu(IReadOnlyList<MenuEntry> items, Theme.SkinTokens t, Action close)
+        {
             var popup = new VisualElement();
             popup.AddToClassList("mm-menu");
             popup.style.width = 178;
             popup.style.flexDirection = FlexDirection.Column;
 
             var wrap = ShadowWrap(popup, true);
-            wrap.name = "shell-popup";
-            wrap.userData = onClose;
-            wrap.style.position = Position.Absolute;
 
-            foreach (var (label, action, icon, accent) in items)
+            foreach (var entry in items)
             {
-                if (action == null && label == "-")
+                if (entry.IsSeparator)
                 {
                     // 6000.3 的 IStyle 没有 border-style，虚线用真实小横段拼
                     var sep = new VisualElement();
@@ -649,23 +876,23 @@ namespace DeniaMd.Shell
 
                 var item = new Button(() =>
                 {
-                    Close();
-                    action?.Invoke();
+                    close();
+                    entry.Action?.Invoke();
                 })
                 { focusable = false };
                 item.AddToClassList("mm-menu__item");
                 item.style.flexDirection = FlexDirection.Row;
                 item.style.alignItems = Align.Center;
 
-                if (!string.IsNullOrEmpty(icon))
+                if (!string.IsNullOrEmpty(entry.Icon))
                 {
                     // 图标是编辑期烘好的白色字形 PNG，运行期 tint 上色，不依赖系统字体
-                    var tex = Resources.Load<Texture2D>("menu-icons/" + icon);
+                    var tex = Resources.Load<Texture2D>("menu-icons/" + entry.Icon);
                     if (tex != null)
                     {
                         var ic = new VisualElement();
                         ic.AddToClassList("mm-menu__icon");
-                        if (accent) ic.AddToClassList("mm-menu__icon--accent");
+                        if (entry.Accent) ic.AddToClassList("mm-menu__icon--accent");
                         ic.style.backgroundImage = new StyleBackground(tex);
                         ic.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
                         item.Add(ic);
@@ -673,7 +900,7 @@ namespace DeniaMd.Shell
                     // 素材缺失时不占位：图标位固定 18+10px，留着会让文字整体右移、和别的项对不齐
                 }
 
-                var lb = new Label(label);
+                var lb = new Label(entry.Label);
                 lb.AddToClassList("mm-menu__label");
                 item.Add(lb);
 
@@ -699,36 +926,7 @@ namespace DeniaMd.Shell
                 popup.Add(item);
             }
 
-            host.Add(wrap);
-            Theme.SkinBinder.Bind(wrap, t);
-
-            // 构建期 worldBound 还是 0，等首次布局后再落位
-            void Place()
-            {
-                var hb = host.worldBound;
-                var tb = host.Q<VisualElement>(className: "mm-toolbar");
-                var below = tb != null ? tb.worldBound.yMax : anchor.worldBound.yMax;
-                wrap.style.left = t.SpacingM;
-                wrap.style.top = below - hb.y + 6;
-            }
-            Place();
-            wrap.RegisterCallback<GeometryChangedEvent>(_ => Place());
-
-            void Close()
-            {
-                wrap.RemoveFromHierarchy();
-                host.UnregisterCallback<PointerDownEvent>(Dismiss);
-                (wrap.userData as Action)?.Invoke();
-            }
-
-            // 点外部关闭
-            void Dismiss(PointerDownEvent evt)
-            {
-                if (wrap.worldBound.Contains(evt.position)) return;
-                Close();
-            }
-
-            host.RegisterCallback<PointerDownEvent>(Dismiss, TrickleDown.TrickleDown);
+            return wrap;
         }
 
         private static VisualElement Spark(Theme.SkinTokens t, float size, float right, float top)

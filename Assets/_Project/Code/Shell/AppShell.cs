@@ -7,6 +7,7 @@ using DeniaMd.Core;
 using DeniaMd.Document;
 using DeniaMd.EditorUI;
 using DeniaMd.Markdown;
+using DeniaMd.Platform;
 using DeniaMd.Theme;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -47,8 +48,10 @@ namespace DeniaMd.Shell
         private Label _windowTitle;
         private VisualElement _progress;
         private readonly List<VisualElement> _menuButtons = new List<VisualElement>();
-        private readonly List<(string label, Action action, string icon, bool accent)[]> _menuDefs =
-            new List<(string label, Action action, string icon, bool accent)[]>();
+        private readonly List<(Ui.MenuEntry[] items, Ui.MenuArt art)> _menuDefs =
+            new List<(Ui.MenuEntry[], Ui.MenuArt)>();
+        private VisualElement _fileTab;
+        private VisualElement _fileTabLabel;
         private float _zoom = 1f;
         private IVisualElementScheduledItem _zoomRender;
         private VisualElement _leftBar;
@@ -153,31 +156,48 @@ namespace DeniaMd.Shell
             // 菜单直接进标题栏（样例图是单行：交通灯 + 菜单 + 标题 + 保存动作）
             var menus = Ui.Row();
             menus.style.marginRight = T.SpacingM;
-            menus.Add(MenuButton("UI/editor/label_file", new (string, Action, string, bool)[]
+
+            // 页签统一 56×28：两种按下态整图都是 198×100（2:1），只有 56×28 才能等比铺满，
+            // 四个按钮点开后的胶囊尺寸才完全一致；「文件」的负外边距维持它在条上的原位
+            var fileTab = MenuButton("UI/menu/label_file", new Ui.MenuEntry[]
             {
-                ("打开…", () => Notify("文件选择器尚未接入，可直接点击左侧文档列表"), "open", false),
-                ("保存", Save, "save", false),
-                ("另存为…", () => Notify("编辑功能将于 M2 开放"), "saveas", false),
-                ("重新载入", () => { if (!string.IsNullOrEmpty(_currentPath)) OpenDocument(_currentPath); }, "reload", false),
-                ("-", null, null, false),
-                ("退出", Quit, "exit", true),
-            }));
-            menus.Add(MenuButton("UI/editor/label_menu_edit", new (string, Action, string, bool)[]
+                new Ui.MenuEntry("打开…", () => Notify("文件选择器尚未接入，可直接点击左侧文档列表"),
+                    artIcon: "UI/menu/icon_folder", artLabel: "UI/menu/label_open"),
+                new Ui.MenuEntry("保存", Save,
+                    artIcon: "UI/menu/icon_save", artLabel: "UI/menu/label_save"),
+                new Ui.MenuEntry("另存为…", () => Notify("编辑功能将于 M2 开放"),
+                    artIcon: "UI/menu/icon_save_as", artLabel: "UI/menu/label_save_as"),
+                new Ui.MenuEntry("重新载入", () => { if (!string.IsNullOrEmpty(_currentPath)) OpenDocument(_currentPath); },
+                    artIcon: "UI/menu/icon_reload", artLabel: "UI/menu/label_reload"),
+                Ui.MenuEntry.Separator,
+                new Ui.MenuEntry("退出", Quit,
+                    artIcon: "UI/menu/icon_exit", artLabel: "UI/menu/label_exit"),
+            }, 56, -4, 2, Ui.MenuArt.File);
+            _fileTab = fileTab;
+            _fileTabLabel = fileTab[0];
+            menus.Add(fileTab);
+
+            menus.Add(MenuButton("UI/editor/label_menu_edit", new Ui.MenuEntry[]
             {
-                ("撤销", Undo, "undo", false),
-                ("重做", Redo, "redo", false),
-                ("查找", () => Notify("编辑功能将于 M2 开放"), "search", false),
-            }));
-            menus.Add(MenuButton("UI/editor/label_view", new (string, Action, string, bool)[]
+                new Ui.MenuEntry("撤销", Undo, artIcon: "UI/menu/icon_undo", artLabel: "UI/menu/label_undo"),
+                new Ui.MenuEntry("重做", Redo, artIcon: "UI/menu/icon_redo", artLabel: "UI/menu/label_redo"),
+                new Ui.MenuEntry("查找", () => Notify("编辑功能将于 M2 开放"),
+                    artIcon: "UI/menu/icon_search", artLabel: "UI/menu/label_find"),
+            }, art: Ui.MenuArt.Edit));
+            menus.Add(MenuButton("UI/editor/label_view", new Ui.MenuEntry[]
             {
-                ("切换左栏", () => ToggleBar(_leftBar), "pane", false),
-                ("切换右栏", () => ToggleBar(_rightBar), "pane2", false),
-                ("切换皮肤（下一套）", CycleSkin, "skin", false),
-            }));
-            menus.Add(MenuButton("UI/editor/label_help", new (string, Action, string, bool)[]
+                new Ui.MenuEntry("切换左栏", () => ToggleBar(_leftBar),
+                    artIcon: "UI/menu/icon_sidebar_left", artLabel: "UI/menu/label_toggle_left"),
+                new Ui.MenuEntry("切换右栏", () => ToggleBar(_rightBar),
+                    artIcon: "UI/menu/icon_sidebar_right", artLabel: "UI/menu/label_toggle_right"),
+                new Ui.MenuEntry("切换皮肤（下一套）", CycleSkin,
+                    artIcon: "UI/menu/icon_palette", artLabel: "UI/menu/label_switch_theme"),
+            }, art: Ui.MenuArt.View));
+            menus.Add(MenuButton("UI/editor/label_help", new Ui.MenuEntry[]
             {
-                ("关于 Denia-md", () => Notify($"{AppInfo.ProductName} {AppInfo.Version} · 皮肤：{T.Meta?.name}"), "info", false),
-            }));
+                new Ui.MenuEntry("关于 Denia-md", () => Notify($"{AppInfo.ProductName} {AppInfo.Version} · 皮肤：{T.Meta?.name}"),
+                    artIcon: "UI/menu/icon_info", artLabel: "UI/menu/label_about_denia_md"),
+            }, art: Ui.MenuArt.About));
             bar.Add(menus);
 
             var center = Ui.Row();
@@ -191,6 +211,7 @@ namespace DeniaMd.Shell
                 mini.style.width = 18;
                 mini.style.height = 18;
                 mini.style.marginRight = 6;
+                mini.pickingMode = PickingMode.Ignore;
                 center.Add(mini);
             }
 
@@ -228,74 +249,175 @@ namespace DeniaMd.Shell
             actions.Add(saveAsWrap);
 
             bar.Add(actions);
+
+            // 无边框后由标题栏空白处拖动窗口（最大化时拖动会交还系统自动还原）。
+            // 各子容器不参与命中，按钮自身的点击不受影响，空白处的事件落到 bar 上
+            menus.pickingMode = PickingMode.Ignore;
+            center.pickingMode = PickingMode.Ignore;
+            actions.pickingMode = PickingMode.Ignore;
+            _windowTitle.pickingMode = PickingMode.Ignore;
+            bar.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0 || evt.target != bar) return;
+                if (evt.clickCount >= 2) WindowControls.ToggleMaximize();
+                else WindowControls.BeginDrag();
+            });
+
             _root.Add(bar);
         }
 
         private VisualElement BuildTrafficLights()
         {
-            var dots = Ui.Row();
+            var dots = new VisualElement();
+            dots.style.width = 43;
+            dots.style.height = 12;
+            dots.style.flexShrink = 0;
             dots.style.marginRight = T.SpacingM;
+            Ui.SetBackground(dots, "UI/menu/deco_window_dots");
 
-            // 系统窗口按钮的语义色，不随皮肤变化（换了就不像窗口控件了）
-            var colors = new[] { "#FF5F57", "#FEBC2E", "#28C840" };
-
-            foreach (var hex in colors)
-            {
-                var dot = new VisualElement();
-                dot.style.width = 11;
-                dot.style.height = 11;
-                dot.style.borderTopLeftRadius = 999;
-                dot.style.borderTopRightRadius = 999;
-                dot.style.borderBottomLeftRadius = 999;
-                dot.style.borderBottomRightRadius = 999;
-                dot.style.marginRight = 7;
-                // color-lint:ignore 系统语义色，不属于设计令牌
-                dot.style.backgroundColor = ColorUtil.Parse(hex, Color.gray);
-                dots.Add(dot);
-            }
-
+            // 贴图里三颗灯等距（169 宽的画布上 2..40 / 65..103 / 127..165），
+            // 折到 43 宽后中心约 5.3 / 21.4 / 37.1，各开一个 12 宽的透明命中区
+            AddDotZone(dots, 0f, "关闭", () => Application.Quit());
+            AddDotZone(dots, 15.4f, "最小化", WindowControls.Minimize);
+            AddDotZone(dots, 31.1f, "最大化 / 还原", WindowControls.ToggleMaximize);
             return dots;
+        }
+
+        private static void AddDotZone(VisualElement dots, float left, string tip, Action onClick)
+        {
+            var zone = new VisualElement();
+            zone.style.position = Position.Absolute;
+            zone.style.left = left;
+            zone.style.top = 0;
+            zone.style.width = 12;
+            zone.style.height = 12;
+            zone.tooltip = tip;
+            zone.RegisterCallback<ClickEvent>(_ => onClick());
+            dots.Add(zone);
         }
 
         // ==================== 菜单与格式工具栏 ====================
 
-        private VisualElement MenuButton(string labelPath, (string label, Action action, string icon, bool accent)[] items)
+        // 页签文字+三角的两种规格。
+        // 收起态照 label_file（53 高的文字框里墨高 48、三角 16、间距 17）；
+        // 按下态照 btn_file_pressed 烘图（100 高里墨高 47、三角 15、间距 17/198 宽），
+        // 等比换算到 28 高的按钮，保证与「文件」按下时的文字一样大。
+        private const float TabLabelIdleH = 12f;
+        private const float TabArrowIdleH = TabLabelIdleH * 16f / 53f;
+        private const float TabGapIdle = TabLabelIdleH * 17f / 53f;
+        private const float TabLabelPressedH = 28f * 47f / 100f * 53f / 48f;
+        private const float TabArrowPressedH = 28f * 15f / 100f * 25f / 20f;
+        private const float TabGapPressed = 17f * 56f / 198f;
+        private const float TabArrowAspect = 35f / 25f;
+
+        private readonly List<VisualElement> _tabLabels = new List<VisualElement>();
+        private readonly List<VisualElement> _tabArrows = new List<VisualElement>();
+        private readonly List<float> _tabLabelAspects = new List<float>();
+
+        private VisualElement MenuButton(string labelPath, Ui.MenuEntry[] items,
+            float width = 56, float marginLeft = 0, float marginRight = 6, Ui.MenuArt art = default)
         {
             var index = _menuDefs.Count;
-            _menuDefs.Add(items);
+            _menuDefs.Add((items, art));
 
-            // 页签 = 底图（btn_tab_outlined_N）+ 文字图（label_*），文字叠在按钮上
+            // 页签 = 底图（btn_tab_outlined_N）+ 文字图（label_*），文字叠在按钮上。
+            // 「文件」的按下态是整图（文字与三角烘在图里），其余页签由「居中行」叠文字+三角，
+            // 开合时只改这一行的尺寸
             var tab = index % 4 + 1;
-            var button = Ui.ImageButton("UI/editor/btn_tab_outlined_" + tab, labelPath,
-                48, 28, 12, null, () => OpenMenu(index));
+            var isFile = labelPath == "UI/menu/label_file";
+            var button = Ui.ImageButton("UI/editor/btn_tab_outlined_" + tab, isFile ? labelPath : null,
+                width, 28, 12, null, () => OpenMenu(index));
             // 不要再挂 mm-btn--menu：那套样式会再画一层白底 + 深描边，
             // 叠在贴图底板上就成了双层边框
 
+            if (isFile)
+            {
+                _tabLabels.Add(null);
+                _tabArrows.Add(null);
+                _tabLabelAspects.Add(0f);
+            }
+            else
+            {
+                var group = new VisualElement { pickingMode = PickingMode.Ignore };
+                group.style.position = Position.Absolute;
+                group.style.left = 0;
+                group.style.right = 0;
+                group.style.top = 0;
+                group.style.bottom = 0;
+                group.style.flexDirection = FlexDirection.Row;
+                group.style.alignItems = Align.Center;
+                group.style.justifyContent = Justify.Center;
+
+                var label = new VisualElement { pickingMode = PickingMode.Ignore };
+                label.style.flexShrink = 0;
+                Ui.SetBackground(label, labelPath);
+
+                var arrow = new VisualElement { pickingMode = PickingMode.Ignore };
+                arrow.style.flexShrink = 0;
+                Ui.SetBackground(arrow, "UI/menu/icon_arrow_down");
+
+                group.Add(label);
+                group.Add(arrow);
+                button.Add(group);
+
+                _tabLabels.Add(label);
+                _tabArrows.Add(arrow);
+                _tabLabelAspects.Add(Ui.TextureAspect(labelPath));
+                ApplyTabText(index, pressed: false);
+            }
+
             _menuButtons.Add(button);
-            button.style.marginRight = 6;
+            button.style.marginLeft = marginLeft;
+            button.style.marginRight = marginRight;
             return button;
         }
 
         private void OpenMenu(int index)
         {
-            Ui.ShowMenu(_root, _menuButtons[index], _menuDefs[index], T, () => SetMenuOpenState(-1));
+            var (items, art) = _menuDefs[index];
+            Ui.ShowMenu(_root, _menuButtons[index], items, T, () => SetMenuOpenState(-1), art);
             SetMenuOpenState(index);
         }
 
         private void SetMenuOpenState(int openIndex)
         {
-            // 贴图页签不能靠改背景色表示开合（会把素材盖住），
-            // 只用透明度：展开项保持原样，其余淡出
+            // 展开项换粉色按下态底板，其余淡出；「文件」用整图（自带文字+箭头），
+            // 其余页签按下时把文字与三角放大到整图比例
             for (var i = 0; i < _menuButtons.Count; i++)
             {
                 var b = _menuButtons[i];
-                var dim = openIndex >= 0 && i != openIndex;
-                b.style.opacity = dim ? 0.55f : 1f;
+                var open = i == openIndex;
+                b.style.opacity = openIndex >= 0 && !open ? 0.55f : 1f;
+                Ui.SetBackground(b, open
+                    ? (i == 0 ? "UI/menu/btn_file_pressed" : "UI/menu/btn_file_pressed_else")
+                    : "UI/editor/btn_tab_outlined_" + (i % 4 + 1));
+                ApplyTabText(i, open);
             }
+
+            if (_fileTab == null) return;
+
+            // 「文件」按下态整图自带文字与箭头，上层文字图要收起来避免重影
+            _fileTabLabel.style.display = openIndex == 0 ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
-        /// <summary>调试用：<c>-denia-menu</c> 启动即展开文件菜单，供菜单回归截图。</summary>
-        public void DebugOpenMenu() => OpenMenu(0);
+        private void ApplyTabText(int index, bool pressed)
+        {
+            var label = _tabLabels[index];
+            if (label == null) return; // 「文件」：文字烘在按下态整图里
+
+            var labelHeight = pressed ? TabLabelPressedH : TabLabelIdleH;
+            label.style.height = labelHeight;
+            label.style.width = labelHeight * _tabLabelAspects[index];
+
+            var arrow = _tabArrows[index];
+            var arrowHeight = pressed ? TabArrowPressedH : TabArrowIdleH;
+            arrow.style.height = arrowHeight;
+            arrow.style.width = arrowHeight * TabArrowAspect;
+            arrow.style.marginLeft = pressed ? TabGapPressed : TabGapIdle;
+        }
+
+        /// <summary>调试用：<c>-denia-menu [序号]</c> 启动即展开指定菜单，供菜单回归截图。</summary>
+        public void DebugOpenMenu(int index = 0) => OpenMenu(index);
 
         private void OnModeChanged(int index)
         {
