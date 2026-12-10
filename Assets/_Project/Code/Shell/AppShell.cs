@@ -268,32 +268,49 @@ namespace DeniaMd.Shell
 
         private VisualElement BuildTrafficLights()
         {
-            var dots = new VisualElement();
-            dots.style.width = 43;
-            dots.style.height = 12;
-            dots.style.flexShrink = 0;
-            dots.style.marginRight = T.SpacingM;
-            Ui.SetBackground(dots, "UI/menu/deco_window_dots");
+            var row = Ui.Row();
+            row.style.flexShrink = 0;
+            row.style.alignItems = Align.Center;
+            row.style.marginRight = T.SpacingM;
 
-            // 贴图里三颗灯等距（169 宽的画布上 2..40 / 65..103 / 127..165），
-            // 折到 43 宽后中心约 5.3 / 21.4 / 37.1，各开一个 12 宽的透明命中区
-            AddDotZone(dots, 0f, "关闭", () => Application.Quit());
-            AddDotZone(dots, 15.4f, "最小化", WindowControls.Minimize);
-            AddDotZone(dots, 31.1f, "最大化 / 还原", WindowControls.ToggleMaximize);
-            return dots;
+            row.Add(WindowDot("btn_close_base", "glyph_close", "关闭", () => Application.Quit()));
+            row.Add(WindowDot("btn_minimize_base", "glyph_minimize", "最小化", WindowControls.Minimize));
+            row.Add(WindowDot("btn_maximize_base", "glyph_maximize", "最大化 / 还原", WindowControls.ToggleMaximize));
+            return row;
         }
 
-        private static void AddDotZone(VisualElement dots, float left, string tip, Action onClick)
+        /// <summary>
+        /// 窗口控制按钮：圆形底板常显，图案只在指针悬停时出现。
+        /// 素材的圆形本体是 446px，缩到 18px 时图案只剩 8px 左右，
+        /// 常显会糊成一团，所以默认隐藏。
+        /// </summary>
+        /// <summary>调试用：<c>-denia-dot-glyph</c> 强制显示窗口按钮图案（悬停态无法截图）。</summary>
+        private static readonly bool ShowDotGlyph =
+            Array.Exists(Environment.GetCommandLineArgs(),
+                a => string.Equals(a, "-denia-dot-glyph", StringComparison.OrdinalIgnoreCase));
+
+        private VisualElement WindowDot(string basePath, string glyphPath, string tip, Action onClick)
         {
-            var zone = new VisualElement();
-            zone.style.position = Position.Absolute;
-            zone.style.left = left;
-            zone.style.top = 0;
-            zone.style.width = 12;
-            zone.style.height = 12;
-            zone.tooltip = tip;
-            zone.RegisterCallback<ClickEvent>(_ => onClick());
-            dots.Add(zone);
+            const float size = 18f;
+            const float inset = 4.5f;
+
+            var dot = Ui.ImageButton("UI/window/" + basePath, null, size, size, 0f, tip, onClick);
+            dot.style.marginRight = 7;
+
+            var glyph = new VisualElement { pickingMode = PickingMode.Ignore };
+            glyph.style.position = Position.Absolute;
+            glyph.style.left = inset;
+            glyph.style.right = inset;
+            glyph.style.top = inset;
+            glyph.style.bottom = inset;
+            Ui.SetBackground(glyph, "UI/window/" + glyphPath);
+            glyph.style.display = ShowDotGlyph ? DisplayStyle.Flex : DisplayStyle.None;
+            dot.Add(glyph);
+
+            dot.RegisterCallback<PointerEnterEvent>(_ => glyph.style.display = DisplayStyle.Flex);
+            dot.RegisterCallback<PointerLeaveEvent>(_ => glyph.style.display = DisplayStyle.None);
+
+            return dot;
         }
 
         // ==================== 菜单与格式工具栏 ====================
