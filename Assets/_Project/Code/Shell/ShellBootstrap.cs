@@ -50,8 +50,13 @@ namespace DeniaMd.Shell
                 // 去掉系统标题栏（仅 Windows 播放器；编辑器与其它平台是空操作）
                 root.schedule.Execute(WindowControls.ApplyBorderless).ExecuteLater(60);
 
-                var path = ResolveStartupDocument();
-                if (!string.IsNullOrEmpty(path)) shell.OpenDocument(path);
+                // 有未保存的草稿就直接顶上来，不再打开默认文档（否则会盖掉恢复的内容）
+                var restored = shell.TryRestoreDraft();
+                if (!restored)
+                {
+                    var path = ResolveStartupDocument();
+                    if (!string.IsNullOrEmpty(path)) shell.OpenDocument(path);
+                }
 
                 ApplyStartupMode(shell);
                 ApplyStartupScroll(shell);

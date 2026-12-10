@@ -62,7 +62,13 @@ namespace DeniaMd.Shell
         private MarkdownEditor _editor;
         private VisualElement _editorPane;
         private ScrollView _previewScroll;
+        /// <summary>空闲多久后写草稿。太短会频繁写盘，太长则崩溃时丢太多。</summary>
+        private const double AutoSaveIdleSeconds = 30;
+
         private EditorUI.FindReplaceBar _findBar;
+        private Document.DraftStore _draft;
+        private DateTime _lastEditUtc = DateTime.UtcNow;
+        private string _lastDraftText;
         private VisualElement _profileRow;
         private VisualElement _myPanel;
         private VisualElement _previewHost;
@@ -143,6 +149,11 @@ namespace DeniaMd.Shell
 
             _theme.Changed += OnThemeChanged;
             _root.schedule.Execute(() => _theme.CheckForChanges()).Every(1000);
+
+            // 自动保存草稿：放缓存目录，崩溃/强杀后下次启动能捞回来
+            if (Core.Services.HasStorage)
+                _draft = new Document.DraftStore(Core.Services.Storage.CacheDir);
+            _root.schedule.Execute(AutoSaveTick).Every(1000);
         }
 
         // ==================== 标题栏 ====================
@@ -1444,6 +1455,7 @@ namespace DeniaMd.Shell
 
         private void OnEditorTextChanged(string text)
         {
+            _lastEditUtc = DateTime.UtcNow;
             _model.SetText(text);
             _currentText = text;
             UpdateTitle();
@@ -1470,6 +1482,89 @@ namespace DeniaMd.Shell
             _windowTitle.text = name + mark + " - " + AppInfo.DisplayName;
         }
 
+        /// <summary>每秒检查一次：脏 + 空闲够久 + 内容有变化才写草稿。</summary>
+        private void AutoSaveTick()
+        {
+            if (_draft == null || !_model.IsDirty) return;
+            if (string.IsNullOrEmpty(_model.Text)) return;
+            if ((DateTime.UtcNow - _lastEditUtc).TotalSeconds < AutoSaveIdleSeconds) return;
+            if (string.Equals(_model.Text, _lastDraftText, StringComparison.Ordinal)) return;
+
+            var record = new Document.DraftRecord
+            {
+                originalPath = _currentPath,
+                text = _model.Text,
+                encodingName = _model.Encoding?.WebName,
+                cursor = _model.Cursor,
+            };
+
+            if (_draft.Save(record)) _lastDraftText = _model.Text;
+        }
+
+        /// <summary>
+        /// 启动时恢复未保存的草稿：直接把草稿内容顶到编辑器里（按用户选择不做询问），
+        /// 并把当前文件指回原路径，这样 Ctrl+S 就是「写回原文件」。
+        /// </summary>
+        public bool TryRestoreDraft()
+        {
+            if (_draft == null) return false;
+
+            var record = _draft.TryLoad();
+            if (record == null) return false;
+
+            if (Document.DraftStore.IsStale(record))
+            {
+                // 原文件在草稿之后被改过，说明用户已在别处保存，草稿作废
+                _draft.Clear();
+                SecureLog.Info("[Draft] 草稿已过期，丢弃");
+                return false;
+            }
+
+            var encoding = _model.Encoding;
+            if (!string.IsNullOrEmpty(record.encodingName))
+            {
+                try { encoding = Encoding.GetEncoding(record.encodingName); }
+                catch { /* 编码名不认识就用默认 */ }
+            }
+
+            var path = record.originalPath ?? string.Empty;
+            _currentPath = path;
+            _currentEncoding = encoding;
+
+            // 先按磁盘现状铺底（决定「脏」的基线），再把草稿顶上去 —— 这样标题的 ● 是亮的，
+            // 用户一眼能看出「这些内容还没保存」
+            var onDisk = string.Empty;
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                try { onDisk = TextFileReader.ReadAllText(path, out _); }
+                catch { /* 读不出来就当空文件，草稿照样恢复 */ }
+            }
+
+            _model.Load(path, onDisk, encoding);
+            _model.SetText(record.text, record.cursor, coalesce: false);
+
+            _currentText = record.text;
+            _lastDraftText = record.text;
+            _lastEditUtc = DateTime.UtcNow;
+
+            _editor.Text = record.text;
+            _editor.SetCursor(record.cursor);
+
+            if (_windowTitle != null)
+            {
+                var name = string.IsNullOrEmpty(path) ? "未命名" : Path.GetFileName(path);
+                _windowTitle.text = name + " - " + AppInfo.DisplayName;
+            }
+
+            RenderDocument();
+            UpdateTitle();
+            UpdateStatus();
+
+            SecureLog.Info($"[Draft] 已恢复草稿（{record.text.Length} 字符，原文件 {path}）");
+            Notify("已恢复上次未保存的内容");
+            return true;
+        }
+
         private void Save()
         {
             if (string.IsNullOrEmpty(_currentPath))
@@ -1482,6 +1577,8 @@ namespace DeniaMd.Shell
             {
                 TextFileReader.WriteAllText(_currentPath, _model.Text, _model.Encoding);
                 _model.MarkSaved();
+                _draft?.Clear();
+                _lastDraftText = null;
                 UpdateTitle();
                 UpdateStatus();
                 Notify("已保存 " + Path.GetFileName(_currentPath));
