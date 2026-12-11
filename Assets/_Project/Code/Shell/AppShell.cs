@@ -1694,7 +1694,12 @@ namespace DeniaMd.Shell
 
             // 首个 H1 渲染成主视觉封套，正文里跳过避免重复
             var rt = Mathf.Approximately(_zoom, 1f) ? T : T.Scaled(_zoom);
-            var renderer = new MarkdownRenderer(rt, new MarkdownRenderOptions { SkipFirstHeading = true });
+            var baseDir = string.IsNullOrEmpty(_currentPath) ? null : Path.GetDirectoryName(_currentPath);
+            var renderer = new MarkdownRenderer(rt, new MarkdownRenderOptions
+            {
+                SkipFirstHeading = true,
+                BaseDirectory = baseDir,
+            });
             _rendered = renderer.Render(_currentText);
 
             if (!string.IsNullOrEmpty(_rendered.Title))

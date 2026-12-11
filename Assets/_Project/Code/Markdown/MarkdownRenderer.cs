@@ -16,6 +16,9 @@ namespace DeniaMd.Markdown
         /// <summary>首个 H1 已由外壳渲染成主视觉封套时，正文里跳过它避免重复。</summary>
         public bool SkipFirstHeading;
 
+        /// <summary>当前文档所在目录，用于解析相对图片路径。</summary>
+        public string BaseDirectory;
+
         public static readonly MarkdownRenderOptions Default = new MarkdownRenderOptions();
     }
 
@@ -247,8 +250,187 @@ namespace DeniaMd.Markdown
         private readonly Dictionary<string, int> _seenSlugs = new Dictionary<string, int>();
         private int _listDepth;
 
+        /// <summary>取图片的 alt 文字（链接节点的纯文本内容）。</summary>
+        private static string ExtractAltText(LinkInline link)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var child in link)
+            {
+                if (child is LiteralInline literal) sb.Append(literal.Content);
+                else if (child is ContainerInline nested)
+                    foreach (var grand in nested.Descendants())
+                        if (grand is LiteralInline gl) sb.Append(gl.Content);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>段落是否「只有一张图」（允许夹着空白文本）。</summary>
+        private static bool TryGetSoleImage(ContainerInline container, out LinkInline image)
+        {
+            image = null;
+            if (container == null) return false;
+
+            foreach (var inline in container)
+            {
+                switch (inline)
+                {
+                    case LinkInline link when link.IsImage:
+                        if (image != null) return false;   // 两张图就不是独占一行了
+                        image = link;
+                        break;
+
+                    case LiteralInline literal:
+                        if (literal.Content.ToString().Trim().Length > 0) return false;
+                        break;
+
+                    default:
+                        return false;
+                }
+            }
+
+            return image != null;
+        }
+
+        /// <summary>
+        /// 块级图片：先摆骨架，加载完按真实宽高比撑开；失败退化成带替代文字的占位框。
+        /// 全程不阻塞渲染，断网也只是这一块显示失败样式。
+        /// </summary>
+        private VisualElement RenderImage(LinkInline link)
+        {
+            // alt 是链接的子节点（![] 里的文字），不是 Title（那是 "title" 属性）
+            var alt = ExtractAltText(link);
+            if (string.IsNullOrWhiteSpace(alt)) alt = link.Title;
+            if (string.IsNullOrWhiteSpace(alt)) alt = "图片";
+            alt = alt.Trim();
+
+            var wrap = new VisualElement();
+            wrap.AddToClassList("mm-md-image");
+            wrap.style.marginTop = 0;
+            wrap.style.marginBottom = _t.SpacingM;
+            wrap.style.width = Length.Percent(100);
+
+            var box = new VisualElement();
+            box.style.width = Length.Percent(100);
+            box.style.height = 180;
+            box.style.borderTopLeftRadius = 10;
+            box.style.borderTopRightRadius = 10;
+            box.style.borderBottomLeftRadius = 10;
+            box.style.borderBottomRightRadius = 10;
+            box.style.backgroundColor = ColorUtil.WithAlpha(_t.InkDark, 0.06f);
+            box.style.overflow = Overflow.Hidden;
+            box.style.alignItems = Align.Center;
+            box.style.justifyContent = Justify.Center;
+            wrap.Add(box);
+
+            var resolved = ImageSource.Resolve(link.Url, _options?.BaseDirectory);
+            if (resolved == null)
+            {
+                ShowImageFallback(box, alt, "不支持的图片地址");
+                return wrap;
+            }
+
+            // 已缓存就直接铺，避免重新加载时的骨架闪烁
+            var cached = ImageLoader.GetCached(resolved.Url);
+            if (cached != null)
+            {
+                ApplyImage(box, cached);
+                return wrap;
+            }
+
+            if (ImageLoader.HasFailed(resolved.Url))
+            {
+                ShowImageFallback(box, alt, "加载失败");
+                return wrap;
+            }
+
+            var hint = new Label(alt);
+            hint.style.color = ColorUtil.WithAlpha(_t.InkDark, 0.42f);
+            hint.style.fontSize = _t.Caption;
+            hint.style.unityTextAlign = TextAnchor.MiddleCenter;
+            box.Add(hint);
+
+            ImageLoader.Load(
+                resolved.Url,
+                texture =>
+                {
+                    if (box.panel == null) return;   // 已经不在树上，别白改
+                    hint.RemoveFromHierarchy();
+                    ApplyImage(box, texture);
+                },
+                _ =>
+                {
+                    if (box.panel == null) return;
+                    ShowImageFallback(box, alt, "加载失败");
+                });
+
+            return wrap;
+        }
+
+        /// <summary>把纹理铺进占位框，并按宽高比定高（宽度跟容器走）。</summary>
+        private static void ApplyImage(VisualElement box, Texture2D texture)
+        {
+            box.style.backgroundColor = Color.clear;
+            box.style.backgroundImage = new StyleBackground(Background.FromTexture2D(texture));
+            box.style.backgroundSize = new StyleBackgroundSize(
+                new BackgroundSize(BackgroundSizeType.Contain));
+
+            if (texture.height <= 0) return;
+            var aspect = (float)texture.width / texture.height;
+
+            // 竖图按宽度铺会高到占满整屏（560x728 的图在 820 宽下就是 1066px），
+            // 所以限一个最大高度，超了就按比例缩窄并居中
+            const float MaxHeight = 520f;
+
+            void Fit()
+            {
+                var avail = box.parent?.resolvedStyle.width ?? 0;
+                if (avail <= 1f) avail = box.resolvedStyle.width;
+                if (avail <= 1f) return;
+
+                var width = avail;
+                var height = width / aspect;
+                if (height > MaxHeight)
+                {
+                    height = MaxHeight;
+                    width = height * aspect;
+                }
+
+                box.style.width = Mathf.Round(width);
+                box.style.height = Mathf.Round(height);
+                box.style.alignSelf = Align.Center;
+            }
+
+            Fit();
+            box.RegisterCallback<GeometryChangedEvent>(_ => Fit());
+        }
+
+        private void ShowImageFallback(VisualElement box, string alt, string reason)
+        {
+            box.Clear();
+            box.style.backgroundColor = ColorUtil.WithAlpha(_t.InkDark, 0.04f);
+            box.style.borderTopWidth = 1;
+            box.style.borderBottomWidth = 1;
+            box.style.borderLeftWidth = 1;
+            box.style.borderRightWidth = 1;
+            var border = ColorUtil.WithAlpha(_t.InkDark, 0.14f);
+            box.style.borderTopColor = border;
+            box.style.borderBottomColor = border;
+            box.style.borderLeftColor = border;
+            box.style.borderRightColor = border;
+
+            var label = new Label($"{alt}（{reason}）");
+            label.style.color = ColorUtil.WithAlpha(_t.InkDark, 0.58f);
+            label.style.fontSize = _t.BodySize - 1;
+            label.style.unityTextAlign = TextAnchor.MiddleCenter;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            box.Add(label);
+        }
+
         private VisualElement RenderParagraph(ParagraphBlock paragraph)
         {
+            // 整段只有一张图 → 当块级图片渲染（Markdown 里图片通常独占一行）
+            if (TryGetSoleImage(paragraph.Inline, out var soleImage)) return RenderImage(soleImage);
+
             if (HasChipInlines(paragraph.Inline))
             {
                 var runs = RenderInlineRuns(paragraph.Inline, "mm-md-p");
