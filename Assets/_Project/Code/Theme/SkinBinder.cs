@@ -845,6 +845,11 @@ namespace DeniaMd.Theme
             if (e.ClassListContains("mm-md-pre__lang"))
                 ApplyFont(e, t.BodyFont, t.Caption, ColorUtil.WithAlpha(t.InkDark, 0.5f));
 
+            // 代码正文必须显式给字体：缺省字体走系统回退，中文的步进宽度在各机器上不一致；
+            // 统一用内置 Noto Sans SC
+            if (e.ClassListContains("mm-md-pre__code"))
+                ApplyFont(e, t.BodyFont, t.CodeSize, t.InkDark);
+
             if (e.ClassListContains("mm-md-hr"))
             {
                 e.style.height = t.StrokeHair;

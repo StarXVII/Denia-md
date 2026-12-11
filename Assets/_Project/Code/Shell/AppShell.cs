@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using DeniaMd.Core;
 using DeniaMd.Document;
 using DeniaMd.EditorUI;
@@ -47,6 +48,19 @@ namespace DeniaMd.Shell
         private Label _statusPercent;
         private Label _windowTitle;
         private VisualElement _progress;
+        private VisualElement _ctxMenu;
+
+        // ---- 阅读模式跨段选择 ----
+        private readonly List<Label> _selectableLabels = new List<Label>();
+        private readonly Dictionary<Label, string> _plainTexts = new Dictionary<Label, string>();
+        private readonly Dictionary<Label, Vector2[]> _caretCache = new Dictionary<Label, Vector2[]>();
+        private VisualElement _selLayer;
+        private Label _selAnchorLabel;
+        private Label _selFocusLabel;
+        private int _selAnchorIndex;
+        private int _selFocusIndex;
+        private bool _selDragging;
+        private bool _selValid;
         private readonly List<VisualElement> _menuButtons = new List<VisualElement>();
         private readonly List<(Ui.MenuEntry[] items, Ui.MenuArt art)> _menuDefs =
             new List<(Ui.MenuEntry[], Ui.MenuArt)>();
@@ -957,6 +971,11 @@ namespace DeniaMd.Shell
             _previewScroll.Add(_content);
             BuildScrollOverlay();
 
+            // 阅读模式的文本右选 + 右键菜单（复制等）
+            _previewHost.RegisterCallback<PointerDownEvent>(OnPreviewPointerDown, TrickleDown.TrickleDown);
+            _previewHost.RegisterCallback<PointerMoveEvent>(OnPreviewPointerMove, TrickleDown.TrickleDown);
+            _previewHost.RegisterCallback<PointerUpEvent>(OnPreviewPointerUp, TrickleDown.TrickleDown);
+
             // 编辑器（只创建一次，切换模式时搬来搬去，避免丢失光标与撤销栈）
             _editorPane = Ui.Column();
             _editorPane.style.flexGrow = 1;
@@ -1363,6 +1382,7 @@ namespace DeniaMd.Shell
 
             // 封套与正文都是渲染时新建的，初始绑定没覆盖到，这里统一补绑
             SkinBinder.Bind(_content, rt);
+            EnablePreviewTextSelection();
 
             RebuildOutline();
             UpdateStatus();
@@ -1765,6 +1785,7 @@ namespace DeniaMd.Shell
             row.style.marginBottom = 1;
             row.style.paddingTop = 2;
             row.style.paddingBottom = 2;
+            row.style.paddingRight = T.SpacingS;
 
             var dot = new VisualElement();
             dot.style.width = 5;
@@ -1780,6 +1801,9 @@ namespace DeniaMd.Shell
             row.Add(dot);
 
             var item = Ui.Text(node.Text, "mm-listitem");
+            // 宽度先归零再由 flexGrow 撑满：否则文字的未折行宽度会顶宽滚动内容列，
+            // 折行点落到面板之外，右侧字符被视口裁掉
+            item.style.width = 0;
             item.style.flexGrow = 1;
             item.style.paddingLeft = 0;
             item.style.whiteSpace = WhiteSpace.Normal;
@@ -1880,6 +1904,11 @@ namespace DeniaMd.Shell
             name.style.flexShrink = 1;
             name.style.overflow = Overflow.Hidden;
             name.style.whiteSpace = WhiteSpace.NoWrap;
+            name.style.textOverflow = TextOverflow.Ellipsis;
+            name.style.unityTextAlign = TextAnchor.MiddleLeft;
+            // 行盒显式给定并留足余量：字号 16 的文件名靠字体自带行高撑盒时，
+            // 基线以下（下划线、句点、降部）会被 overflow:hidden 裁掉
+            name.style.height = T.BodySize + 10;
             name.style.fontSize = T.BodySize - 1;
             row.Add(name);
 
@@ -1985,6 +2014,362 @@ namespace DeniaMd.Shell
         {
             if (_statusInfo != null) _statusInfo.text = message;
             SecureLog.Info("[Shell] " + message);
+        }
+
+        // ==================== 阅读模式选择与右键菜单 ====================
+
+        private static readonly Regex RichTagPattern = new Regex(
+            @"</?(?:color|b|i|s|u|size|mspace|align|sup|sub|mark|nobr)(?:=[^>]*)?\s*>|<a\b[^>]*>|</a>|<br\s*/?>",
+            RegexOptions.Compiled);
+
+        /// <summary>
+        /// 渲染树每次重建后调用：关掉原生选择（只能在单个 TextElement 内生效且多元素互相抢占），
+        /// 记录全部文字标签与纯文本，跨段选择由自绘高亮层 + 选择模型完成。
+        /// </summary>
+        private void EnablePreviewTextSelection()
+        {
+            _selectableLabels.Clear();
+            _plainTexts.Clear();
+            _caretCache.Clear();
+            _selDragging = false;
+            _selValid = false;
+            _selAnchorLabel = null;
+            _selFocusLabel = null;
+            _selLayer = null;
+
+            if (_rendered?.Root == null) return;
+
+            _selLayer = new VisualElement { pickingMode = PickingMode.Ignore };
+            _selLayer.style.position = Position.Absolute;
+            _selLayer.style.left = 0;
+            _selLayer.style.top = 0;
+            _selLayer.style.right = 0;
+            _selLayer.style.bottom = 0;
+
+            foreach (var label in _rendered.Root.Query<Label>().Build())
+            {
+                label.selection.isSelectable = false;
+                _selectableLabels.Add(label);
+                _plainTexts[label] = RichTagPattern.Replace(label.text ?? string.Empty, string.Empty);
+            }
+
+            _content.Add(_selLayer);
+        }
+
+        private void OnPreviewPointerDown(PointerDownEvent evt)
+        {
+            if (evt.button == 1)
+            {
+                evt.StopPropagation();
+                ShowPreviewContextMenu(_root.WorldToLocal(evt.position));
+                return;
+            }
+
+            if (evt.button != 0) return;
+
+            var label = FindSelectableLabel(evt.target as VisualElement);
+            if (label == null)
+            {
+                ClearPreviewSelection();
+                return;
+            }
+
+            evt.StopPropagation();
+            _selDragging = true;
+            _selAnchorLabel = label;
+            _selFocusLabel = label;
+            _selAnchorIndex = _selFocusIndex = IndexFromPosition(label, evt.position);
+            _selValid = false;
+            _caretCache.Clear();
+            _selLayer?.Clear();
+        }
+
+        private void OnPreviewPointerMove(PointerMoveEvent evt)
+        {
+            if (!_selDragging) return;
+            evt.StopPropagation();
+
+            var focus = PickOrNearestLabel(evt.position) ?? _selAnchorLabel;
+            _selFocusLabel = focus;
+            _selFocusIndex = IndexFromPosition(focus, evt.position);
+
+            _selValid = TryOrderSelection(out var from, out var fromIdx, out var to, out var toIdx) &&
+                        (from != to || fromIdx != toIdx);
+            UpdateSelectionVisual();
+        }
+
+        private void OnPreviewPointerUp(PointerUpEvent evt)
+        {
+            if (evt.button != 0 || !_selDragging) return;
+            _selDragging = false;
+            evt.StopPropagation();
+        }
+
+        private Label FindSelectableLabel(VisualElement picked)
+        {
+            for (var e = picked; e != null && e != _previewHost; e = e.parent)
+                if (e is Label l && _plainTexts.ContainsKey(l)) return l;
+            return null;
+        }
+
+        private Label PickOrNearestLabel(Vector2 panelPos)
+        {
+            var hit = FindSelectableLabel(_root.panel?.Pick(panelPos));
+            if (hit != null) return hit;
+
+            // 拖到段落之间的空白时吸附到最近的一行
+            Label best = null;
+            var bestScore = float.MaxValue;
+            foreach (var l in _selectableLabels)
+            {
+                if (l.panel == null) continue;
+                var b = l.worldBound;
+                var dy = panelPos.y < b.yMin ? b.yMin - panelPos.y : panelPos.y > b.yMax ? panelPos.y - b.yMax : 0f;
+                var dx = panelPos.x < b.xMin ? b.xMin - panelPos.x : panelPos.x > b.xMax ? panelPos.x - b.xMax : 0f;
+                var score = dy * 1000f + dx;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = l;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>鼠标位置 → 字符索引：用光标位置表按「先对齐行、再对齐列」找最近点。</summary>
+        private int IndexFromPosition(Label label, Vector2 panelPos)
+        {
+            var carets = Carets(label);
+            if (carets.Length == 0) return 0;
+
+            var local = label.WorldToLocal(panelPos);
+            var best = 0;
+            var bestScore = float.MaxValue;
+            for (var i = 0; i < carets.Length; i++)
+            {
+                var c = carets[i];
+                var score = Mathf.Abs(c.y - local.y) * 1000f + Mathf.Abs(c.x - local.x);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        private Vector2[] Carets(Label label)
+        {
+            if (_caretCache.TryGetValue(label, out var carets)) return carets;
+
+            var len = PlainLength(label);
+            carets = new Vector2[len + 1];
+            for (var i = 0; i <= len; i++)
+                carets[i] = label.selection.GetCursorPositionFromStringIndex(i);
+            _caretCache[label] = carets;
+            return carets;
+        }
+
+        private int PlainLength(Label label) =>
+            _plainTexts.TryGetValue(label, out var plain) ? plain.Length : 0;
+
+        private bool TryOrderSelection(out int from, out int fromIdx, out int to, out int toIdx)
+        {
+            from = to = -1;
+            fromIdx = toIdx = 0;
+            if (_selAnchorLabel == null || _selFocusLabel == null) return false;
+
+            var ia = _selectableLabels.IndexOf(_selAnchorLabel);
+            var ib = _selectableLabels.IndexOf(_selFocusLabel);
+            if (ia < 0 || ib < 0) return false;
+
+            if (ia > ib || (ia == ib && _selAnchorIndex > _selFocusIndex))
+            {
+                from = ib;
+                fromIdx = _selFocusIndex;
+                to = ia;
+                toIdx = _selAnchorIndex;
+            }
+            else
+            {
+                from = ia;
+                fromIdx = _selAnchorIndex;
+                to = ib;
+                toIdx = _selFocusIndex;
+            }
+            return true;
+        }
+
+        /// <summary>按选择模型重绘高亮层（每个标签内按行合并成矩形）。</summary>
+        private void UpdateSelectionVisual()
+        {
+            if (_selLayer == null) return;
+            _selLayer.Clear();
+            if (!_selValid) return;
+            if (!TryOrderSelection(out var from, out var fromIdx, out var to, out var toIdx)) return;
+
+            var origin = _content.worldBound.position;
+            var color = ColorUtil.WithAlpha(T.Accent, 0.26f);
+
+            for (var i = from; i <= to; i++)
+            {
+                var label = _selectableLabels[i];
+                var len = PlainLength(label);
+                var s = i == from ? Mathf.Clamp(fromIdx, 0, len) : 0;
+                var e = i == to ? Mathf.Clamp(toIdx, 0, len) : len;
+                if (e <= s || label.panel == null) continue;
+
+                var carets = Carets(label);
+                if (carets.Length <= 1) continue;
+
+                var lineH = Mathf.Max(10f, label.resolvedStyle.fontSize * 1.45f);
+                var labelTopLeft = label.worldBound.position - origin;
+
+                var k = s;
+                while (k < e)
+                {
+                    var y = carets[k].y;
+                    var j = k;
+                    while (j + 1 <= e && Mathf.Abs(carets[j + 1].y - y) < 0.6f) j++;
+
+                    var x1 = carets[k].x;
+                    var x2 = carets[j].x;
+                    if (x2 - x1 < 1f) x2 = Mathf.Max(x2, label.resolvedStyle.width);
+
+                    var rect = new VisualElement { pickingMode = PickingMode.Ignore };
+                    rect.style.position = Position.Absolute;
+                    rect.style.left = labelTopLeft.x + Mathf.Max(0f, x1);
+                    // 光标 y 在行底部（基线附近），整行色带向上补一个行高
+                    rect.style.top = labelTopLeft.y + y - lineH;
+                    rect.style.width = Mathf.Max(2f, x2 - x1);
+                    rect.style.height = lineH;
+                    rect.style.backgroundColor = color;
+                    rect.style.borderTopLeftRadius = 2;
+                    rect.style.borderTopRightRadius = 2;
+                    rect.style.borderBottomLeftRadius = 2;
+                    rect.style.borderBottomRightRadius = 2;
+                    _selLayer.Add(rect);
+
+                    k = j + 1;
+                }
+            }
+        }
+
+        private void ClearPreviewSelection()
+        {
+            _selDragging = false;
+            _selValid = false;
+            _selAnchorLabel = null;
+            _selFocusLabel = null;
+            _selLayer?.Clear();
+        }
+
+        private void ShowPreviewContextMenu(Vector2 localPos)
+        {
+            ClosePreviewContextMenu();
+
+            TryGetPreviewSelection(out var selected);
+            var hasSelection = !string.IsNullOrEmpty(selected);
+
+            var card = Ui.Column("mm-menu");
+            card.style.width = 148;
+            AddCtxItem(card, "复制", hasSelection, () => CopyPreviewSelection(selected));
+            AddCtxItem(card, "粘贴", false, null);
+            AddCtxItem(card, "剪切", false, null);
+            AddCtxItem(card, "删除", false, null);
+
+            var sep = new VisualElement();
+            sep.AddToClassList("mm-menu__sep");
+            card.Add(sep);
+
+            AddCtxItem(card, "插入 ▸", false, null);
+
+            var wrap = Ui.ShadowWrap(card, true);
+            wrap.style.position = Position.Absolute;
+            _root.Add(wrap);
+            SkinBinder.Bind(wrap, T);
+
+            var maxX = Mathf.Max(6f, _root.resolvedStyle.width - 160f);
+            var maxY = Mathf.Max(6f, _root.resolvedStyle.height - 232f);
+            wrap.style.left = Mathf.Clamp(localPos.x, 6f, maxX);
+            wrap.style.top = Mathf.Clamp(localPos.y, 6f, maxY);
+
+            _ctxMenu = wrap;
+            _root.RegisterCallback<PointerDownEvent>(DismissPreviewContextMenu, TrickleDown.TrickleDown);
+        }
+
+        private void AddCtxItem(VisualElement card, string text, bool enabled, Action onClick)
+        {
+            var item = new VisualElement();
+            item.AddToClassList("mm-menu__item");
+            item.style.flexDirection = FlexDirection.Row;
+            item.style.alignItems = Align.Center;
+
+            var label = new Label(text);
+            label.style.fontSize = T.BodySize - 2;
+            if (T.BodyFont != null) label.style.unityFontDefinition = FontDefinition.FromFont(T.BodyFont);
+            label.style.color = enabled ? T.InkDark : ColorUtil.WithAlpha(T.InkDark, 0.35f);
+            item.Add(label);
+
+            if (!enabled)
+            {
+                item.pickingMode = PickingMode.Ignore;
+                card.Add(item);
+                return;
+            }
+
+            item.RegisterCallback<PointerEnterEvent>(_ =>
+                item.style.backgroundColor = ColorUtil.WithAlpha(T.Accent, 0.16f));
+            item.RegisterCallback<PointerLeaveEvent>(_ => item.style.backgroundColor = Color.clear);
+            item.RegisterCallback<ClickEvent>(_ => onClick?.Invoke());
+            card.Add(item);
+        }
+
+        private void DismissPreviewContextMenu(PointerDownEvent evt)
+        {
+            if (_ctxMenu == null) return;
+            if (_ctxMenu.worldBound.Contains(evt.position)) return;
+            ClosePreviewContextMenu();
+        }
+
+        private void ClosePreviewContextMenu()
+        {
+            if (_ctxMenu == null) return;
+            _ctxMenu.RemoveFromHierarchy();
+            _ctxMenu = null;
+            _root.UnregisterCallback<PointerDownEvent>(DismissPreviewContextMenu, TrickleDown.TrickleDown);
+        }
+
+        /// <summary>把选择模型拼成纯文本（零宽断字符剔除）。</summary>
+        private bool TryGetPreviewSelection(out string text)
+        {
+            text = null;
+            if (!TryOrderSelection(out var from, out var fromIdx, out var to, out var toIdx)) return false;
+
+            var sb = new StringBuilder();
+            for (var i = from; i <= to; i++)
+            {
+                if (!_plainTexts.TryGetValue(_selectableLabels[i], out var plain)) continue;
+
+                var s = i == from ? Mathf.Clamp(fromIdx, 0, plain.Length) : 0;
+                var e = i == to ? Mathf.Clamp(toIdx, 0, plain.Length) : plain.Length;
+                if (e > s) sb.Append(plain, s, e - s);
+                if (i < to) sb.Append('\n');
+            }
+
+            var result = sb.ToString().Replace("\u200B", string.Empty);
+            if (result.Trim().Length == 0) return false;
+
+            text = result;
+            return true;
+        }
+
+        private void CopyPreviewSelection(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            GUIUtility.systemCopyBuffer = text;
+            ClosePreviewContextMenu();
+            Notify("已复制");
         }
 
         private static void Quit()

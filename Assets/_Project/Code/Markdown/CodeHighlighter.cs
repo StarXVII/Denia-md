@@ -112,7 +112,9 @@ namespace DeniaMd.Markdown
                 {
                     var end = code.IndexOf('\n', i);
                     if (end < 0) end = code.Length;
-                    sb.Append($"<color={colorComment}>{MarkdownRenderer.Escape(code.Substring(i, end - i))}</color>");
+                    sb.Append($"<color={colorComment}>");
+                    AppendText(sb, code.Substring(i, end - i));
+                    sb.Append("</color>");
                     i = end;
                     continue;
                 }
@@ -122,7 +124,9 @@ namespace DeniaMd.Markdown
                 {
                     var end = code.IndexOf("*/", i + 2, StringComparison.Ordinal);
                     end = end < 0 ? code.Length : end + 2;
-                    sb.Append($"<color={colorComment}>{MarkdownRenderer.Escape(code.Substring(i, end - i))}</color>");
+                    sb.Append($"<color={colorComment}>");
+                    AppendText(sb, code.Substring(i, end - i));
+                    sb.Append("</color>");
                     i = end;
                     continue;
                 }
@@ -131,7 +135,9 @@ namespace DeniaMd.Markdown
                 if (c == '"' || c == '\'' || c == '`')
                 {
                     var end = FindStringEnd(code, i, c);
-                    sb.Append($"<color={colorString}>{MarkdownRenderer.Escape(code.Substring(i, end - i))}</color>");
+                    sb.Append($"<color={colorString}>");
+                    AppendText(sb, code.Substring(i, end - i));
+                    sb.Append("</color>");
                     i = end;
                     continue;
                 }
@@ -157,11 +163,11 @@ namespace DeniaMd.Markdown
                     if (keywords != null && keywords.Contains(word))
                         sb.Append($"<b><color={colorKeyword}>{word}</color></b>");
                     else
-                        sb.Append(MarkdownRenderer.Escape(word));
+                        AppendText(sb, word);
                     continue;
                 }
 
-                sb.Append(MarkdownRenderer.Escape(c.ToString()));
+                AppendText(sb, c.ToString());
                 i++;
             }
 
@@ -195,7 +201,9 @@ namespace DeniaMd.Markdown
                     while (j < code.Length && char.IsWhiteSpace(code[j])) j++;
                     var isKey = j < code.Length && code[j] == ':';
 
-                    sb.Append($"<color={(isKey ? colorKey : colorString)}>{MarkdownRenderer.Escape(raw)}</color>");
+                    sb.Append($"<color={(isKey ? colorKey : colorString)}>");
+                    AppendText(sb, raw);
+                    sb.Append("</color>");
                     i = end;
                     continue;
                 }
@@ -210,13 +218,51 @@ namespace DeniaMd.Markdown
                     continue;
                 }
 
-                sb.Append(MarkdownRenderer.Escape(c.ToString()));
+                AppendText(sb, c.ToString());
                 i++;
             }
 
             sb.Append("</color></mspace>");
             return sb.ToString();
         }
+
+        /// <summary>
+        /// 往当前 <c>&lt;mspace=0.6em&gt;</c> 段里追加文字。mspace 是固定步进，
+        /// 而 CJK 字形约 1em 宽，硬塞进去会叠字——把这些字临时移出 mspace 段。
+        /// 调用方保证返回时 mspace 段处于打开状态。
+        /// </summary>
+        private static void AppendText(StringBuilder sb, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            var escaped = MarkdownRenderer.Escape(text);
+            var boxed = true;
+            foreach (var ch in escaped)
+            {
+                var wide = IsWide(ch);
+                if (wide && boxed)
+                {
+                    sb.Append("</mspace>");
+                    boxed = false;
+                }
+                else if (!wide && !boxed)
+                {
+                    sb.Append("<mspace=0.6em>");
+                    boxed = true;
+                }
+                sb.Append(ch);
+            }
+            if (!boxed) sb.Append("<mspace=0.6em>");
+        }
+
+        private static bool IsWide(char c) =>
+            (c >= 0x1100 && c <= 0x115F) ||   // Hangul Jamo
+            (c >= 0x2E80 && c <= 0xA4CF) ||   // CJK 部首、标点、假名、统一汉字、扩展 A、彝文
+            (c >= 0xAC00 && c <= 0xD7A3) ||   // Hangul 音节
+            (c >= 0xF900 && c <= 0xFAFF) ||   // CJK 兼容汉字
+            (c >= 0xFE30 && c <= 0xFE4F) ||   // CJK 兼容形式
+            (c >= 0xFF00 && c <= 0xFF60) ||   // 全角字符
+            (c >= 0xFFE0 && c <= 0xFFE6);
 
         private static int FindStringEnd(string code, int start, char quote)
         {

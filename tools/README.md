@@ -12,6 +12,7 @@
 | `slice_my_panel_assets.py` | 「我的」面板 | `Resources/UI/my-panel/` | 15 |
 | `slice_scrollbar_assets.py` | 垂直滚动条 | `Resources/UI/scrollbar/` | 4 |
 | `slice_window_controls_assets.py` | 窗口控制按钮 | `Resources/UI/window/` | 6 |
+| `slice_context_menu_assets.py` | 右键菜单 | `Resources/UI/menu/` | 18 |
 
 ## 怎么跑
 
@@ -227,3 +228,36 @@ Denia 那一列最高块是 681-714（标签），剩余 730-756（版本号）�
 素材是 2304 宽的表，圆形本体 446px。实际用在 42px 标题栏里应该缩到 **13~15px**，
 此时图案只有 5~7px，`glyph_*` 缩到那个尺寸基本看不清——如果需要清晰图案，
 要么把标题栏的窗口按钮做大，要么单独出一份小尺寸图案。
+
+
+---
+
+## 第七张表：右键菜单（`slice_context_menu_assets.py`）
+
+产物在 `Assets/_Project/Resources/UI/menu/`，18 个：
+
+| 组 | 文件 | 说明 |
+|---|---|---|
+| 图标 7 | icon_copy / paste / cut / delete / insert / submenu_arrow / deco_sparkles_pink | 74~95px |
+| 文字 5 | label_copy / paste / cut / delete / insert | 93×50 |
+| 高亮 2 | item_copy_active（带图标）/ item_active_bg（空底） | 590×113 |
+| 分割 1 | menu_separator | 1274×12 虚线 |
+| 容器 3 | context_menu_bg（描边）/ context_menu_shadow（纯阴影）/ context_menu_with_shadow（带阴影） | 297~328px |
+
+**组合方式**：容器当底，`item_*` 铺在行上，`icon_*` + `label_*` 叠在行内。
+
+### 本表的差异
+
+- **用 alpha 判前景**：源图 RGBA 透明底，四角 RGB 是脏数据（实测偏灰）。
+  原脚本按「与纯白差」反推 alpha，在这张图上会把大片透明区算成前景。
+  实测字间隙 alpha 为纯 0，说明源 alpha 准确，直接裁即可。
+- **不依赖 numpy/scipy**：原脚本用 `ndimage.label` 做连通域、`binary_fill_holes` 填洞。
+  这里列分组用「列段 + 最大间隙」纯 Python 实现。
+- **容器不做去底重建**：原脚本的 floodfill + 填洞是给「不透明白底」准备的，
+  本图 alpha 本身正确，重建会破坏抗锯齿边缘。
+
+### 一个易错点
+
+文字行的**每个汉字都是一段连通域**（「复制」= 2 段），
+所以列分组必须按「最大间隙」合并，不能按段数直接对应文件数：
+本图文字行有 12 段，要合并成 5 个词。

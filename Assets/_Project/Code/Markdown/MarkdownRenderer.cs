@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using DeniaMd.Theme;
@@ -777,13 +778,48 @@ namespace DeniaMd.Markdown
         }
 
         /// <summary>转义会破坏富文本解析的字符。</summary>
+        private static readonly string[] RichTextTags =
+        {
+            "b", "i", "s", "u", "br", "nobr", "sup", "sub", "size", "color", "align",
+            "cspace", "margin", "mark", "sprite", "allcaps", "smallcaps", "uppercase",
+            "lowercase", "gradient", "font", "link", "voffset", "width", "mspace",
+            "space", "indent", "line-height",
+        };
+
+        /// <summary>
+        /// 富文本字面量：TextCore 不解析 HTML 实体（<c>&amp;lt;</c> 会原样显示成 5 个字符），
+        /// 所以 &amp; 与尖括号都原样保留；仅当「&lt;xxx」恰好长得像富文本标签时插一个零宽空格断开，
+        /// 普通代码里的 <c>&lt;bool&gt;</c>、<c>&lt;=</c> 不受影响。
+        /// </summary>
         public static string Escape(string text)
         {
-            if (string.IsNullOrEmpty(text)) return string.Empty;
-            return text
-                .Replace("&", "&amp;")
-                .Replace("<", "&lt;")
-                .Replace(">", "&gt;");
+            if (string.IsNullOrEmpty(text) || text.IndexOf('<') < 0) return text ?? string.Empty;
+
+            var sb = new StringBuilder(text.Length + 8);
+            for (var i = 0; i < text.Length; i++)
+            {
+                sb.Append(text[i]);
+                if (text[i] == '<' && LooksLikeRichTag(text, i)) sb.Append('\u200B');
+            }
+            return sb.ToString();
+        }
+
+        private static bool LooksLikeRichTag(string text, int lt)
+        {
+            var i = lt + 1;
+            if (i < text.Length && text[i] == '/') i++;
+
+            foreach (var tag in RichTextTags)
+            {
+                if (i + tag.Length > text.Length) continue;
+                if (string.Compare(text, i, tag, 0, tag.Length, StringComparison.OrdinalIgnoreCase) != 0) continue;
+
+                var end = i + tag.Length;
+                if (end >= text.Length) return true;
+                var c = text[end];
+                if (c == '=' || c == '>' || char.IsWhiteSpace(c)) return true;
+            }
+            return false;
         }
 
         /// <summary>字数统计：中文按字、英文按词，忽略空白。</summary>
