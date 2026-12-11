@@ -47,8 +47,27 @@ namespace DeniaMd.Markdown
     {
         private const float ContentMaxWidth = 820f;
 
+        /// <summary>
+        /// 渲染标签对应的源码范围。<see cref="Offsets"/> 是纯文本逐字符 → 源码偏移的映射，
+        /// 供阅读模式把「选中的可见字符」换算回 md 源码位置；为 null 时只能块级定位。
+        /// </summary>
+        public readonly struct SourceSpan
+        {
+            public readonly int Start;
+            public readonly int End;
+            public readonly int[] Offsets;
+
+            public SourceSpan(int start, int end, int[] offsets = null)
+            {
+                Start = start;
+                End = end;
+                Offsets = offsets;
+            }
+        }
+
         private readonly SkinTokens _t;
         private readonly MarkdownRenderOptions _options;
+        private string _source = string.Empty;
 
         public MarkdownRenderer(SkinTokens tokens, MarkdownRenderOptions options = null)
         {
@@ -58,6 +77,7 @@ namespace DeniaMd.Markdown
 
         public MarkdownRenderResult Render(string markdown)
         {
+            _source = markdown ?? string.Empty;
             _seenSlugs.Clear();
             _skippedHeroHeading = false;
             _skippedHeroQuote = false;
@@ -164,6 +184,7 @@ namespace DeniaMd.Markdown
                     var label = new Label(Escape(html.Lines.ToString()));
                     label.AddToClassList("mm-md-p");
                     label.style.color = ColorUtil.WithAlpha(_t.InkDark, 0.55f);
+                    label.userData = new SourceSpan(html.Span.Start, html.Span.End);
                     return label;
                 }
 
@@ -191,6 +212,7 @@ namespace DeniaMd.Markdown
             label.AddToClassList("mm-md-h" + Mathf.Clamp(heading.Level, 1, 4));
             label.name = "anchor:" + slug;
             label.selection.isSelectable = true;
+            label.userData = BuildSpan(heading.Span.Start, heading.Span.End, heading.Inline);
 
             // 标题里的行内代码渲染成独立徽记（白底细框小胶囊），不混进标题文字
             VisualElement element = label;
@@ -239,6 +261,7 @@ namespace DeniaMd.Markdown
             label.AddToClassList("mm-md-p");
             label.enableRichText = true;
             label.selection.isSelectable = true;
+            label.userData = BuildSpan(paragraph.Span.Start, paragraph.Span.End, paragraph.Inline);
             label.style.marginTop = 0;
             label.style.marginBottom = _t.SpacingM;
             return label;
@@ -441,6 +464,7 @@ namespace DeniaMd.Markdown
                             label.AddToClassList("mm-md-li");
                             label.enableRichText = true;
                             label.style.whiteSpace = WhiteSpace.Normal;
+                            label.userData = BuildSpan(p.Span.Start, p.Span.End, p.Inline);
                             bodyEl = label;
                         }
                         bodyEl.style.flexGrow = 1;
@@ -541,8 +565,9 @@ namespace DeniaMd.Markdown
 
                     var text = ExtractCellText(cell);
                     ContainerInline cellInline = null;
+                    ParagraphBlock cellParagraph = null;
                     foreach (var child in cell)
-                        if (child is ParagraphBlock cp) { cellInline = cp.Inline; break; }
+                        if (child is ParagraphBlock cp) { cellParagraph = cp; cellInline = cp.Inline; break; }
 
                     VisualElement label;
                     if (HasChipInlines(cellInline))
@@ -553,6 +578,8 @@ namespace DeniaMd.Markdown
                     {
                         var cellLabel = new Label(text);
                         cellLabel.enableRichText = true;
+                        if (cellParagraph != null)
+                            cellLabel.userData = BuildSpan(cellParagraph.Span.Start, cellParagraph.Span.End, cellInline);
                         label = cellLabel;
                     }
                     label.AddToClassList(isHeader ? "mm-md-th" : "mm-md-td");
@@ -622,12 +649,89 @@ namespace DeniaMd.Markdown
             label.style.marginTop = 0;
             label.style.marginBottom = 0;
             label.style.fontSize = _t.CodeSize;
+
+            // 代码正文在源码里与围栏头紧邻，逐字符偏移直接从首行代码起点顺延
+            var firstNewline = _source.IndexOf('\n', code.Span.Start);
+            var codeStart = firstNewline < 0 ? code.Span.Start : firstNewline + 1;
+            var offsets = new int[codeText.Length];
+            for (var i = 0; i < offsets.Length; i++) offsets[i] = codeStart + i;
+            label.userData = new SourceSpan(codeStart, codeStart + codeText.Length, offsets);
+
             container.Add(label);
 
             return container;
         }
 
         // ==================== 行内富文本 ====================
+
+        /// <summary>块 → 源码范围 + 纯文本逐字符偏移（行内结构逐个展开）。</summary>
+        private SourceSpan BuildSpan(int start, int end, ContainerInline inline)
+        {
+            if (inline == null) return new SourceSpan(start, end);
+
+            var plain = new StringBuilder();
+            var offsets = new List<int>();
+            AppendInlineMap(inline, plain, offsets);
+            return new SourceSpan(start, end, offsets.ToArray());
+        }
+
+        private void AppendInlineMap(Inline inline, StringBuilder plain, List<int> offsets)
+        {
+            switch (inline)
+            {
+                case LiteralInline lit:
+                {
+                    var s = lit.Content.ToString();
+                    for (var i = 0; i < s.Length; i++)
+                    {
+                        plain.Append(s[i]);
+                        offsets.Add(lit.Span.Start + i);
+                    }
+                    break;
+                }
+                case CodeInline code:
+                {
+                    var s = code.Content.ToString();
+                    var ticks = 0;
+                    while (code.Span.Start + ticks < code.Span.End &&
+                           code.Span.Start + ticks < _source.Length &&
+                           _source[code.Span.Start + ticks] == '`') ticks++;
+                    for (var i = 0; i < s.Length; i++)
+                    {
+                        plain.Append(s[i]);
+                        offsets.Add(code.Span.Start + ticks + i);
+                    }
+                    break;
+                }
+                case AutolinkInline auto:
+                {
+                    var s = auto.Url;
+                    for (var i = 0; i < s.Length; i++)
+                    {
+                        plain.Append(s[i]);
+                        offsets.Add(auto.Span.Start + i);
+                    }
+                    break;
+                }
+                case HtmlInline html:
+                {
+                    var s = html.Tag;
+                    for (var i = 0; i < s.Length; i++)
+                    {
+                        plain.Append(s[i]);
+                        offsets.Add(html.Span.Start + i);
+                    }
+                    break;
+                }
+                case LineBreakInline br:
+                    plain.Append('\n');
+                    offsets.Add(br.Span.Start);
+                    break;
+                case ContainerInline container:
+                    foreach (var child in container) AppendInlineMap(child, plain, offsets);
+                    break;
+            }
+        }
 
         public string RenderInlines(ContainerInline container)
         {
@@ -777,49 +881,23 @@ namespace DeniaMd.Markdown
             return sb.ToString();
         }
 
-        /// <summary>转义会破坏富文本解析的字符。</summary>
-        private static readonly string[] RichTextTags =
-        {
-            "b", "i", "s", "u", "br", "nobr", "sup", "sub", "size", "color", "align",
-            "cspace", "margin", "mark", "sprite", "allcaps", "smallcaps", "uppercase",
-            "lowercase", "gradient", "font", "link", "voffset", "width", "mspace",
-            "space", "indent", "line-height",
-        };
-
         /// <summary>
-        /// 富文本字面量：TextCore 不解析 HTML 实体（<c>&amp;lt;</c> 会原样显示成 5 个字符），
-        /// 所以 &amp; 与尖括号都原样保留；仅当「&lt;xxx」恰好长得像富文本标签时插一个零宽空格断开，
-        /// 普通代码里的 <c>&lt;bool&gt;</c>、<c>&lt;=</c> 不受影响。
+        /// 让用户文本里的 <c>&lt;...&gt;</c> 不被富文本解析器当成标签。
+        /// <para>
+        /// 做法是每个 <c>&lt;</c> 后面插一个零宽空格：标签名和尖括号被隔开，解析器就不认了，
+        /// 而零宽字符本身不可见，显示出来仍是 <c>List&lt;int&gt;</c>。
+        /// </para>
+        /// <para>
+        /// 试过转成 <c>&amp;lt;</c> 实体 —— 这版引擎的 Label <b>不解码实体</b>，
+        /// 屏幕上会原样显示 "&amp;lt;"，所以只能走零宽空格。
+        /// 也试过只对白名单标签插入，但 <c>List&lt;int&gt;</c> 不在白名单里，照样被吞字，
+        /// 因此这里对<b>所有</b> <c>&lt;</c> 一律处理。
+        /// </para>
         /// </summary>
         public static string Escape(string text)
         {
             if (string.IsNullOrEmpty(text) || text.IndexOf('<') < 0) return text ?? string.Empty;
-
-            var sb = new StringBuilder(text.Length + 8);
-            for (var i = 0; i < text.Length; i++)
-            {
-                sb.Append(text[i]);
-                if (text[i] == '<' && LooksLikeRichTag(text, i)) sb.Append('\u200B');
-            }
-            return sb.ToString();
-        }
-
-        private static bool LooksLikeRichTag(string text, int lt)
-        {
-            var i = lt + 1;
-            if (i < text.Length && text[i] == '/') i++;
-
-            foreach (var tag in RichTextTags)
-            {
-                if (i + tag.Length > text.Length) continue;
-                if (string.Compare(text, i, tag, 0, tag.Length, StringComparison.OrdinalIgnoreCase) != 0) continue;
-
-                var end = i + tag.Length;
-                if (end >= text.Length) return true;
-                var c = text[end];
-                if (c == '=' || c == '>' || char.IsWhiteSpace(c)) return true;
-            }
-            return false;
+            return text.Replace("<", "<\u200B");
         }
 
         /// <summary>字数统计：中文按字、英文按词，忽略空白。</summary>

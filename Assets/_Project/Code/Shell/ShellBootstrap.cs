@@ -47,8 +47,10 @@ namespace DeniaMd.Shell
                 var shell = new AppShell(root, theme);
                 shell.Build();
 
-                // 去掉系统标题栏（仅 Windows 播放器；编辑器与其它平台是空操作）
+                // 去掉系统标题栏（仅 Windows 播放器；编辑器与其它平台是空操作）。
+                // 幂等，窗口句柄偶发拿不到时晚一点再补一次
                 root.schedule.Execute(WindowControls.ApplyBorderless).ExecuteLater(60);
+                root.schedule.Execute(WindowControls.ApplyBorderless).ExecuteLater(700);
 
                 // 有未保存的草稿就直接顶上来，不再打开默认文档（否则会盖掉恢复的内容）
                 var restored = shell.TryRestoreDraft();

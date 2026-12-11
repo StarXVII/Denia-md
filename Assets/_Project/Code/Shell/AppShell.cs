@@ -27,6 +27,13 @@ namespace DeniaMd.Shell
         private const int LeftBarWidth = 266;
         private const int RightBarWidth = 248;
 
+        /// <summary>左栏可拖拽范围（T2-04）。</summary>
+        private const float LeftBarMin = 200;
+        private const float LeftBarMax = 420;
+
+        private float _leftWidth = LeftBarWidth;
+        private bool _narrow;
+
         private readonly VisualElement _root;
         private readonly ThemeService _theme;
 
@@ -42,6 +49,12 @@ namespace DeniaMd.Shell
         // ---- 引用 ----
         private VisualElement _content;
         private VisualElement _outlineHost;
+
+        /// <summary>大纲行索引：滚动时用来定位并高亮当前章节（T2-05）。</summary>
+        private readonly List<(VisualElement Row, VisualElement Dot, Label Text, string Anchor, int Depth)> _outlineRows
+            = new List<(VisualElement, VisualElement, Label, string, int)>();
+
+        private string _activeAnchor;
         private VisualElement _fileListHost;
         private VisualElement _recentHost;
         private Label _statusInfo;
@@ -49,6 +62,8 @@ namespace DeniaMd.Shell
         private Label _windowTitle;
         private VisualElement _progress;
         private VisualElement _ctxMenu;
+        private VisualElement _ctxSubMenu;
+        private IVisualElementScheduledItem _ctxSubHide;
 
         // ---- 阅读模式跨段选择 ----
         private readonly List<Label> _selectableLabels = new List<Label>();
@@ -92,6 +107,11 @@ namespace DeniaMd.Shell
         private float _lastScrollY = float.NaN;
         private float _scrollDragStartY;
         private float _scrollDragStartTop;
+        private ScrollView _editorScroll;
+        private VisualElement _editorScrollTrack;
+        private VisualElement _editorScrollThumb;
+        private float _lastEditorScrollY = float.NaN;
+        private Vector2 _lastPointerPanelPos;
         private VisualElement _centerHost;
 
         private enum AppMode { Read, Edit, Split }
@@ -498,6 +518,35 @@ namespace DeniaMd.Shell
             }
         }
 
+        /// <summary>侧栏开关：裸图标 + 悬停底色，不带底板（素材本身就是线稿）。</summary>
+        private VisualElement SidebarToggle(string iconPath, string tip, Action onClick)
+        {
+            var btn = new VisualElement { pickingMode = PickingMode.Position };
+            btn.style.width = 26;
+            btn.style.height = 26;
+            btn.style.marginRight = 4;
+            btn.style.justifyContent = Justify.Center;
+            btn.style.alignItems = Align.Center;
+            btn.style.borderTopLeftRadius = 7;
+            btn.style.borderTopRightRadius = 7;
+            btn.style.borderBottomLeftRadius = 7;
+            btn.style.borderBottomRightRadius = 7;
+            btn.tooltip = tip;
+
+            var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+            icon.style.width = 18;
+            icon.style.height = 18;
+            Ui.SetBackground(icon, iconPath);
+            btn.Add(icon);
+
+            btn.RegisterCallback<ClickEvent>(_ => onClick());
+            btn.RegisterCallback<PointerEnterEvent>(_ =>
+                btn.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.07f));
+            btn.RegisterCallback<PointerLeaveEvent>(_ => btn.style.backgroundColor = Color.clear);
+
+            return btn;
+        }
+
         /// <summary>查找 / 替换条：贴在编辑区上方，Ctrl+F 打开、Ctrl+H 带替换行。</summary>
         private void BuildFindBar()
         {
@@ -642,6 +691,14 @@ namespace DeniaMd.Shell
 
             bar.Add(Ui.Spacer());
 
+            // 左右侧栏开关（T2-04 / T2-05）：素材是线稿图标，不要底板
+            bar.Add(SidebarToggle("UI/menu/icon_sidebar_left", "切换左栏（Ctrl+Shift+[）",
+                () => ToggleBar(_leftBar)));
+            var rightToggle = SidebarToggle("UI/menu/icon_sidebar_right", "切换右栏（Ctrl+Shift+]）",
+                () => ToggleBar(_rightBar));
+            rightToggle.style.marginRight = T.SpacingS;
+            bar.Add(rightToggle);
+
             _modeSwitch = new Ui.SegmentedControl();
             _modeSwitch.AddSegment("阅读", "UI/editor/label_read_active", "UI/editor/label_read_active_white");
             _modeSwitch.AddSegment("编辑", "UI/editor/label_edit", "UI/editor/label_edit_white");
@@ -691,14 +748,62 @@ namespace DeniaMd.Shell
             body.Add(_rightBar);
 
             _root.Add(body);
+
+            // 窄屏（<900px）时右栏收起、左栏改浮层（T2-01）
+            _root.RegisterCallback<GeometryChangedEvent>(_ => ApplyResponsive());
+
+            // 浮层状态下点内容区收起左栏
+            _centerHost?.RegisterCallback<PointerDownEvent>(_ =>
+            {
+                if (_narrow && _leftBar.style.display.value == DisplayStyle.Flex)
+                    _leftBar.style.display = DisplayStyle.None;
+            });
+        }
+
+        /// <summary>
+        /// 响应式：宽度 < 900 时右栏收起、左栏变成覆盖在内容上的抽屉。
+        /// 桌面端最小宽度是 1280，正常用不到；分屏/小屏笔记本才触发。
+        /// </summary>
+        private void ApplyResponsive()
+        {
+            var width = _root.resolvedStyle.width;
+            if (width <= 0) return;
+
+            var narrow = width < 900;
+            if (narrow == _narrow) return;
+            _narrow = narrow;
+
+            if (_leftBar == null || _rightBar == null) return;
+
+            if (narrow)
+            {
+                _rightBar.style.display = DisplayStyle.None;
+                _leftBar.style.display = DisplayStyle.None;
+                _leftBar.style.position = Position.Absolute;
+                _leftBar.style.left = 0;
+                _leftBar.style.top = 0;
+                _leftBar.style.bottom = 0;
+            }
+            else
+            {
+                _rightBar.style.display = DisplayStyle.Flex;
+                _leftBar.style.display = DisplayStyle.Flex;
+                _leftBar.style.position = Position.Relative;
+                _leftBar.style.left = StyleKeyword.Null;
+                _leftBar.style.top = StyleKeyword.Null;
+                _leftBar.style.bottom = StyleKeyword.Null;
+            }
+
+            SecureLog.Info($"[Layout] 宽度 {width:F0} → {(narrow ? "窄屏" : "三栏")}");
         }
 
         private VisualElement BuildLeftSidebar()
         {
             var side = Ui.Column("mm-sidebar", "mm-sidebar--left");
-            side.style.width = LeftBarWidth;
-            side.style.minWidth = LeftBarWidth;
+            side.style.width = _leftWidth;
+            side.style.minWidth = _leftWidth;
             side.style.flexShrink = 0;
+            side.style.position = Position.Relative;
             side.style.paddingLeft = T.SpacingM;
             side.style.paddingRight = T.SpacingM;
             side.style.paddingTop = T.SpacingM;
@@ -724,7 +829,75 @@ namespace DeniaMd.Shell
 
             side.Add(Ui.Spacer());
             side.Add(BuildProfile());
+            side.Add(LeftResizeHandle(side));
             return side;
+        }
+
+        /// <summary>
+        /// 左栏右缘的拖拽条：抓取指针后按位移改宽度，夹在 200–420 之间。
+        /// 手柄挂在栏外 3px，命中区 6px，太窄不好抓、太宽会挡住内容。
+        /// </summary>
+        private VisualElement LeftResizeHandle(VisualElement side)
+        {
+            var handle = new VisualElement { name = "left-resize" };
+            handle.style.position = Position.Absolute;
+            handle.style.right = -3;
+            handle.style.top = 0;
+            handle.style.bottom = 0;
+            handle.style.width = 6;
+            handle.pickingMode = PickingMode.Position;
+
+            var dragging = false;
+            var startX = 0f;
+            var startWidth = 0f;
+
+            handle.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                dragging = true;
+                startX = evt.position.x;
+                startWidth = side.resolvedStyle.width;
+                handle.CapturePointer(evt.pointerId);
+                evt.StopPropagation();
+            });
+
+            handle.RegisterCallback<PointerMoveEvent>(evt =>
+            {
+                if (!dragging) return;
+
+                var width = Mathf.Clamp(startWidth + (evt.position.x - startX), LeftBarMin, LeftBarMax);
+                _leftWidth = width;
+                side.style.width = width;
+                side.style.minWidth = width;
+            });
+
+            void End(PointerUpEvent evt)
+            {
+                if (!dragging) return;
+                dragging = false;
+                handle.ReleasePointer(evt.pointerId);
+            }
+
+            handle.RegisterCallback<PointerUpEvent>(End);
+            handle.RegisterCallback<PointerCaptureOutEvent>(_ => dragging = false);
+
+            // 悬停给一条可见的细线，否则用户不知道这里能拖
+            var line = new VisualElement { pickingMode = PickingMode.Ignore };
+            line.style.position = Position.Absolute;
+            line.style.left = 2;
+            line.style.top = 0;
+            line.style.bottom = 0;
+            line.style.width = 2;
+            line.style.backgroundColor = Color.clear;
+            handle.Add(line);
+
+            handle.RegisterCallback<PointerEnterEvent>(_ =>
+                line.style.backgroundColor = ColorUtil.WithAlpha(T.Accent, 0.45f));
+            handle.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                if (!dragging) line.style.backgroundColor = Color.clear;
+            });
+
+            return handle;
         }
 
         /// <summary>侧栏底图上的蒙版，铺满且不拦截点击。</summary>
@@ -961,7 +1134,14 @@ namespace DeniaMd.Shell
             _previewScroll = new ScrollView(ScrollViewMode.Vertical);
             _previewScroll.AddToClassList("mm-scroll");
             _previewScroll.style.flexGrow = 1;
-            _previewScroll.verticalScroller.valueChanged += _ => UpdateProgress();
+            _previewScroll.verticalScroller.valueChanged += _ =>
+            {
+                UpdateProgress();
+                UpdateOutlineActive();
+            };
+
+            // 首次布局完成时视口才有真实高度，靠事件而不是定时器补这一次
+            _previewScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => UpdateOutlineActive());
             _previewHost.Add(_previewScroll);
 
             _content = Ui.Column();
@@ -983,7 +1163,45 @@ namespace DeniaMd.Shell
 
             _editor = new MarkdownEditor();
             _editor.TextChanged += OnEditorTextChanged;
-            _editorPane.Add(_editor);
+
+            // 编辑器自己不带滚动容器，包一层与阅读模式相同的 ScrollView
+            _editorScroll = new ScrollView(ScrollViewMode.Vertical);
+            _editorScroll.AddToClassList("mm-scroll");
+            // 原生滚动条由自绘覆盖层代替（与阅读模式一致）
+            _editorScroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            _editorScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            _editorScroll.style.flexGrow = 1;
+            _editorScroll.Add(_editor);
+            _editorPane.Add(_editorScroll);
+            BuildEditorScrollOverlay();
+
+            // 聚焦时不要整篇选中：右键与格式化都会因它把选区顶掉
+            if (_editor.Field?.textSelection != null) _editor.Field.textSelection.selectAllOnFocus = false;
+
+            // 编辑模式下的右键菜单（与阅读模式同一套美术）
+            _editorPane.RegisterCallback<PointerDownEvent>(OnEditorPointerDown, TrickleDown.TrickleDown);
+
+            // 自己接管滚轮：文本框会把滚轮事件带走（分栏模式下甚至落到预览），
+            // 这里按编辑器内容高度直接驱动 _editorScroll
+            // 自己接管滚轮：UITK 的滚轮目标可能命中缓存过期（分栏下偶发落到预览）。
+            // 按「最后鼠标位置」判断指针是否在编辑器栏内，在根层拦截，定向滚动
+            _root.RegisterCallback<PointerMoveEvent>(e => _lastPointerPanelPos = e.position, TrickleDown.TrickleDown);
+            _root.RegisterCallback<WheelEvent>(evt =>
+            {
+                if (_mode == AppMode.Read || _editorPane.parent == null) return;
+                if (!_editorPane.worldBound.Contains(_lastPointerPanelPos)) return;
+
+                var viewH = _editorScroll.contentViewport.layout.height;
+                var contentH = _editor.layout.height;
+                var max = Mathf.Max(0f, contentH - viewH);
+                if (max <= 0.1f) return;
+
+                // UITK 的 delta.y 向下为正，与 scrollOffset 同向
+                var y = Mathf.Clamp(_editorScroll.scrollOffset.y + evt.delta.y * 20f, 0f, max);
+                _editorScroll.scrollOffset = new Vector2(0f, y);
+                evt.StopPropagation();
+            }, TrickleDown.TrickleDown);
+
             BuildFindBar();
 
             ApplyModeLayout();
@@ -994,57 +1212,146 @@ namespace DeniaMd.Shell
         /// 自绘滚动条覆盖层：轨道/滑块/分隔线颜色取自 scrollbar 美术素材中心像素，
         /// 几何用代码胶囊绘制（原生 Scroller 的九宫格贴图与内边距不可控）。
         /// </summary>
-        private void BuildScrollOverlay()
+        private static (VisualElement overlay, VisualElement track, VisualElement thumb) CreateScrollbarVisual(VisualElement host)
         {
             var trackColor = Theme.SkinBinder.SampleCenter("UI/scrollbar_track", ColorUtil.Parse("#E4E6EA", Color.gray));
             var thumbColor = Theme.SkinBinder.SampleCenter("UI/scrollbar_thumb", ColorUtil.Parse("#9599A1", Color.gray));
             var dividerColor = Theme.SkinBinder.SampleCenter("UI/scrollbar_divider", ColorUtil.Parse("#424C53", Color.gray));
 
-            var overlay = new VisualElement { name = "mm-scroll-overlay" };
+            var overlay = new VisualElement { name = "mm-scroll-overlay", pickingMode = PickingMode.Ignore };
             overlay.style.position = Position.Absolute;
             overlay.style.right = 0;
             overlay.style.top = 0;
             overlay.style.bottom = 0;
             overlay.style.width = 12;
 
-            _scrollTrack = new VisualElement();
-            _scrollTrack.style.position = Position.Absolute;
-            _scrollTrack.style.left = 0;
-            _scrollTrack.style.top = 0;
-            _scrollTrack.style.bottom = 0;
-            _scrollTrack.style.width = 10;
-            _scrollTrack.style.backgroundColor = trackColor;
-            _scrollTrack.style.borderTopLeftRadius = 5;
-            _scrollTrack.style.borderTopRightRadius = 5;
-            _scrollTrack.style.borderBottomLeftRadius = 5;
-            _scrollTrack.style.borderBottomRightRadius = 5;
-            _scrollTrack.pickingMode = PickingMode.Ignore;
-            overlay.Add(_scrollTrack);
+            var track = new VisualElement { pickingMode = PickingMode.Ignore };
+            track.style.position = Position.Absolute;
+            track.style.left = 0;
+            track.style.top = 0;
+            track.style.bottom = 0;
+            track.style.width = 10;
+            track.style.backgroundColor = trackColor;
+            track.style.borderTopLeftRadius = 5;
+            track.style.borderTopRightRadius = 5;
+            track.style.borderBottomLeftRadius = 5;
+            track.style.borderBottomRightRadius = 5;
+            overlay.Add(track);
 
-            var divider = new VisualElement();
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
             divider.style.position = Position.Absolute;
             divider.style.left = 10;
             divider.style.top = 0;
             divider.style.bottom = 0;
             divider.style.width = 2;
             divider.style.backgroundColor = dividerColor;
-            divider.pickingMode = PickingMode.Ignore;
             overlay.Add(divider);
 
-            _scrollThumb = new VisualElement();
-            _scrollThumb.style.position = Position.Absolute;
-            _scrollThumb.style.left = 1;
-            _scrollThumb.style.width = 8;
-            _scrollThumb.style.top = 0;
-            _scrollThumb.style.height = 24;
-            _scrollThumb.style.backgroundColor = thumbColor;
-            _scrollThumb.style.borderTopLeftRadius = 4;
-            _scrollThumb.style.borderTopRightRadius = 4;
-            _scrollThumb.style.borderBottomLeftRadius = 4;
-            _scrollThumb.style.borderBottomRightRadius = 4;
-            overlay.Add(_scrollThumb);
+            var thumb = new VisualElement();
+            thumb.style.position = Position.Absolute;
+            thumb.style.left = 1;
+            thumb.style.width = 8;
+            thumb.style.top = 0;
+            thumb.style.height = 24;
+            thumb.style.backgroundColor = thumbColor;
+            thumb.style.borderTopLeftRadius = 4;
+            thumb.style.borderTopRightRadius = 4;
+            thumb.style.borderBottomLeftRadius = 4;
+            thumb.style.borderBottomRightRadius = 4;
+            overlay.Add(thumb);
 
-            _previewHost.Add(overlay);
+            host.Add(overlay);
+            return (overlay, track, thumb);
+        }
+
+        private void BuildEditorScrollOverlay()
+        {
+            var (_, track, thumb) = CreateScrollbarVisual(_editorPane);
+            _editorScrollTrack = track;
+            _editorScrollThumb = thumb;
+
+            var dragging = false;
+            var dragStartY = 0f;
+            var dragStartTop = 0f;
+
+            thumb.RegisterCallback<PointerDownEvent>(e =>
+            {
+                dragging = true;
+                dragStartY = e.position.y;
+                dragStartTop = thumb.layout.y;
+                thumb.CapturePointer(e.pointerId);
+                e.StopPropagation();
+            });
+            thumb.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (!dragging || !thumb.HasPointerCapture(e.pointerId)) return;
+
+                var trackH = _editorPane.layout.height;
+                var range = trackH - thumb.layout.height;
+                if (range <= 0) return;
+
+                var top = Mathf.Clamp(dragStartTop + (e.position.y - dragStartY), 0, range);
+                SetEditorScrollRatio(top / range);
+            });
+            thumb.RegisterCallback<PointerUpEvent>(e =>
+            {
+                dragging = false;
+                thumb.ReleasePointer(e.pointerId);
+            });
+
+            _editorScroll.verticalScroller.valueChanged += _ => UpdateEditorScrollbar();
+            _editorScroll.RegisterCallback<GeometryChangedEvent>(_ => UpdateEditorScrollbar());
+            _editor.RegisterCallback<GeometryChangedEvent>(_ => UpdateEditorScrollbar());
+
+            _root.schedule.Execute(() =>
+            {
+                var y = _editorScroll.scrollOffset.y;
+                if (Mathf.Approximately(y, _lastEditorScrollY)) return;
+                _lastEditorScrollY = y;
+                UpdateEditorScrollbar();
+            }).Every(16);
+        }
+
+        private void SetEditorScrollRatio(float ratio)
+        {
+            var viewH = _editorScroll.contentViewport.layout.height;
+            var contentH = _editor.layout.height;
+            var max = Mathf.Max(0, contentH - viewH);
+            _editorScroll.scrollOffset = new Vector2(_editorScroll.scrollOffset.x, max * ratio);
+        }
+
+        private void UpdateEditorScrollbar()
+        {
+            if (_editorScrollTrack == null || _editorScrollThumb == null) return;
+
+            var viewH = _editorScroll.contentViewport.layout.height;
+            if (!(viewH > 0f)) viewH = _editorScroll.layout.height;
+            var contentH = _editor.layout.height;
+
+            var trackH = _editorPane.layout.height;
+            if (!(trackH > 0f)) trackH = viewH;
+
+            var valid = trackH > 0f && viewH > 0f && !float.IsNaN(contentH) && !float.IsNaN(viewH);
+            var overflow = valid && contentH > viewH + 1f;
+
+            _editorScrollTrack.style.display = overflow ? DisplayStyle.Flex : DisplayStyle.None;
+            _editorScrollThumb.style.display = overflow ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!overflow) return;
+
+            var thumbH = Mathf.Clamp(trackH * viewH / contentH, 24f, trackH);
+            var range = Mathf.Max(0f, trackH - thumbH);
+            var maxScroll = Mathf.Max(1f, contentH - viewH);
+            var ratio = Mathf.Clamp01(_editorScroll.scrollOffset.y / maxScroll);
+
+            _editorScrollThumb.style.height = thumbH;
+            _editorScrollThumb.style.top = ratio * range;
+        }
+
+        private void BuildScrollOverlay()
+        {
+            var (_, track, thumb) = CreateScrollbarVisual(_previewHost);
+            _scrollTrack = track;
+            _scrollThumb = thumb;
 
             _scrollThumb.RegisterCallback<PointerDownEvent>(e =>
             {
@@ -1691,6 +1998,15 @@ namespace DeniaMd.Shell
 
         private void RegisterShortcuts()
         {
+            // Esc 单独处理：关查找条 / 关「我的」卡片，不要求修饰键
+            _root.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode != KeyCode.Escape) return;
+
+                if (_myPanel != null) { CloseMyPanel(); evt.StopPropagation(); return; }
+                if (_findBar != null && _findBar.IsOpen) { _findBar.Close(); evt.StopPropagation(); }
+            }, TrickleDown.TrickleDown);
+
             _root.RegisterCallback<KeyDownEvent>(evt =>
             {
                 if (!evt.ctrlKey && !evt.commandKey) return;
@@ -1698,7 +2014,34 @@ namespace DeniaMd.Shell
                 switch (evt.keyCode)
                 {
                     case KeyCode.S:
-                        Save();
+                        if (evt.shiftKey) SaveAs(); else Save();
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.O:
+                        OpenViaPicker();
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.B:
+                        ApplyFormat(MarkdownFormat.Bold);
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.I:
+                        ApplyFormat(MarkdownFormat.Italic);
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.Alpha1:
+                    case KeyCode.Keypad1:
+                        _modeSwitch?.Select(0);
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.Alpha2:
+                    case KeyCode.Keypad2:
+                        _modeSwitch?.Select(1);
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.Alpha3:
+                    case KeyCode.Keypad3:
+                        _modeSwitch?.Select(2);
                         evt.StopPropagation();
                         break;
                     case KeyCode.Z:
@@ -1707,6 +2050,14 @@ namespace DeniaMd.Shell
                         break;
                     case KeyCode.Y:
                         Redo();
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.LeftBracket:
+                        ToggleBar(_leftBar);
+                        evt.StopPropagation();
+                        break;
+                    case KeyCode.RightBracket:
+                        ToggleBar(_rightBar);
                         evt.StopPropagation();
                         break;
                     case KeyCode.F:
@@ -1766,6 +2117,8 @@ namespace DeniaMd.Shell
         private void RebuildOutline()
         {
             _outlineHost.Clear();
+            _outlineRows.Clear();
+            _activeAnchor = null;
 
             var outline = _rendered?.Outline;
             if (outline == null || outline.Count == 0)
@@ -1777,6 +2130,10 @@ namespace DeniaMd.Shell
             }
 
             foreach (var node in outline) AddOutlineNode(node, 0);
+
+            // 建完先定一次高亮；构建期视口高度还是 0，布局完成后再补一次，
+            // 否则首屏那一条要等用户滚动才会上色
+            UpdateOutlineActive();
         }
 
         private void AddOutlineNode(MarkdownOutlineNode node, int depth)
@@ -1813,8 +2170,50 @@ namespace DeniaMd.Shell
 
             row.RegisterCallback<ClickEvent>(_ => ScrollToAnchor(node.AnchorId));
             _outlineHost.Add(row);
+            _outlineRows.Add((row, dot, item, node.AnchorId, depth));
 
             foreach (var child in node.Children) AddOutlineNode(child, depth + 1);
+        }
+
+        /// <summary>
+        /// 滚动时高亮当前章节：取「最后一个已滚过视口顶部的标题」。
+        /// 用 worldBound 比较，锚点元素在滚动内容里，坐标已经是面板坐标。
+        /// </summary>
+        private void UpdateOutlineActive()
+        {
+            if (_outlineRows.Count == 0 || _rendered == null || _previewScroll == null) return;
+
+            var viewport = _previewScroll.contentViewport;
+            if (viewport == null || viewport.layout.height <= 0) return;
+
+            // 顶部留 60px 提前量：标题刚露头就算进入该章节
+            var top = viewport.worldBound.yMin + 60;
+            var active = _outlineRows[0].Anchor;
+
+            foreach (var entry in _outlineRows)
+            {
+                if (!_rendered.Anchors.TryGetValue(entry.Anchor, out var element)) continue;
+                if (element.worldBound.yMin > top) break;
+                active = entry.Anchor;
+            }
+
+            if (active == _activeAnchor) return;
+            _activeAnchor = active;
+
+            foreach (var entry in _outlineRows)
+            {
+                var on = entry.Anchor == active;
+                entry.Text.style.color = on
+                    ? T.Accent
+                    : ColorUtil.WithAlpha(T.InkDark, 0.82f);
+                entry.Text.style.unityFontStyleAndWeight =
+                    on || entry.Depth == 0 ? FontStyle.Bold : FontStyle.Normal;
+                entry.Dot.style.backgroundColor = on
+                    ? T.Accent
+                    : ColorUtil.WithAlpha(T.InkDark, entry.Depth == 0 ? 0.32f : 0.22f);
+                entry.Dot.style.width = on ? 7 : 5;
+                entry.Dot.style.height = on ? 7 : 5;
+            }
         }
 
         private void ScrollToAnchor(string anchorId)
@@ -2005,9 +2404,13 @@ namespace DeniaMd.Shell
         private void ToggleBar(VisualElement bar)
         {
             if (bar == null) return;
-            bar.style.display = bar.style.display.value == DisplayStyle.None
-                ? DisplayStyle.Flex
-                : DisplayStyle.None;
+
+            var show = bar.style.display.value == DisplayStyle.None;
+            bar.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+
+            // 窄屏时左栏是绝对定位的浮层，展开后必须提到最前，
+            // 否则会被中间内容盖住（UI Toolkit 没有 zIndex）
+            if (show && _narrow && bar == _leftBar) bar.BringToFront();
         }
 
         private void Notify(string message)
@@ -2264,6 +2667,35 @@ namespace DeniaMd.Shell
             _selLayer?.Clear();
         }
 
+        // ---- 右键菜单美术（Logs/context_menu_assets）：容器 312×440，面板 280×409 居左偏上 ----
+        private const string CtxArt = "UI/context/";
+        private const float CtxW = 156f;
+        private const float CtxH = 220f;
+        private const float CtxPanelX = 4.5f;
+        private const float CtxPanelY = 4.5f;
+        private const float CtxPanelW = 140f;
+        private const float CtxPanelH = 204.5f;
+        private const float CtxPadX = 4f;
+        private const float CtxPadY = 4f;
+        private const float CtxItemH = 25.3f;   // 悬停胶囊 590×113 等比后的高度
+        private const float CtxItemPadL = 8f;
+        private const float CtxItemPadR = 8f;
+        private const float CtxIconH = 16f;
+        private const float CtxIconGap = 8f;
+        private const float CtxLabelH = 13f;
+        private const float CtxArrowH = 11f;
+        private const float CtxSepH = 2f;
+
+        private sealed class CtxItem
+        {
+            public string Icon;
+            public string Label;
+            public string Text;      // 没有文字图时用字体渲染
+            public bool Arrow;
+            public bool Enabled = true;
+            public Action OnClick;
+        }
+
         private void ShowPreviewContextMenu(Vector2 localPos)
         {
             ClosePreviewContextMenu();
@@ -2271,26 +2703,25 @@ namespace DeniaMd.Shell
             TryGetPreviewSelection(out var selected);
             var hasSelection = !string.IsNullOrEmpty(selected);
 
-            var card = Ui.Column("mm-menu");
-            card.style.width = 148;
-            AddCtxItem(card, "复制", hasSelection, () => CopyPreviewSelection(selected));
-            AddCtxItem(card, "粘贴", false, null);
-            AddCtxItem(card, "剪切", false, null);
-            AddCtxItem(card, "删除", false, null);
+            var items = new List<CtxItem>
+            {
+                new CtxItem { Icon = CtxArt + "icon_copy", Label = CtxArt + "label_copy", Enabled = hasSelection, OnClick = () => CopyPreviewSelection(selected) },
+                new CtxItem { Icon = CtxArt + "icon_paste", Label = CtxArt + "label_paste", OnClick = PasteIntoPreview },
+                new CtxItem { Icon = CtxArt + "icon_cut", Label = CtxArt + "label_cut", Enabled = hasSelection, OnClick = CutPreviewSelection },
+                new CtxItem { Icon = CtxArt + "icon_delete", Label = CtxArt + "label_delete", Enabled = hasSelection, OnClick = DeletePreviewSelection },
+                new CtxItem { Icon = CtxArt + "icon_insert", Label = CtxArt + "label_insert", Arrow = true },
+            };
 
-            var sep = new VisualElement();
-            sep.AddToClassList("mm-menu__sep");
-            card.Add(sep);
-
-            AddCtxItem(card, "插入 ▸", false, null);
-
-            var wrap = Ui.ShadowWrap(card, true);
-            wrap.style.position = Position.Absolute;
+            var wrap = BuildCtxMenu(items, separatorAfter: 3, out var itemElements);
             _root.Add(wrap);
-            SkinBinder.Bind(wrap, T);
 
-            var maxX = Mathf.Max(6f, _root.resolvedStyle.width - 160f);
-            var maxY = Mathf.Max(6f, _root.resolvedStyle.height - 232f);
+            var insertItem = itemElements[4];
+            insertItem.RegisterCallback<PointerEnterEvent>(_ => ShowCtxSubMenu(insertItem));
+            insertItem.RegisterCallback<PointerLeaveEvent>(_ => ScheduleHideCtxSubMenu());
+            insertItem.RegisterCallback<ClickEvent>(_ => ShowCtxSubMenu(insertItem));
+
+            var maxX = Mathf.Max(6f, _root.resolvedStyle.width - CtxW - 6f);
+            var maxY = Mathf.Max(6f, _root.resolvedStyle.height - CtxH - 6f);
             wrap.style.left = Mathf.Clamp(localPos.x, 6f, maxX);
             wrap.style.top = Mathf.Clamp(localPos.y, 6f, maxY);
 
@@ -2298,42 +2729,194 @@ namespace DeniaMd.Shell
             _root.RegisterCallback<PointerDownEvent>(DismissPreviewContextMenu, TrickleDown.TrickleDown);
         }
 
-        private void AddCtxItem(VisualElement card, string text, bool enabled, Action onClick)
+        /// <summary>「插入」的次级菜单：往源码里插入对应的 md 片段并重新渲染。</summary>
+        private void ShowCtxSubMenu(VisualElement anchorItem, Action<string, string> insert = null)
         {
-            var item = new VisualElement();
-            item.AddToClassList("mm-menu__item");
-            item.style.flexDirection = FlexDirection.Row;
-            item.style.alignItems = Align.Center;
+            CancelHideCtxSubMenu();
+            CloseCtxSubMenu();
+            if (_ctxMenu == null) return;
 
-            var label = new Label(text);
-            label.style.fontSize = T.BodySize - 2;
-            if (T.BodyFont != null) label.style.unityFontDefinition = FontDefinition.FromFont(T.BodyFont);
-            label.style.color = enabled ? T.InkDark : ColorUtil.WithAlpha(T.InkDark, 0.35f);
-            item.Add(label);
-
-            if (!enabled)
+            insert ??= InsertSnippet;
+            var items = new List<CtxItem>
             {
-                item.pickingMode = PickingMode.Ignore;
-                card.Add(item);
-                return;
+                new CtxItem { Text = "图片", OnClick = () => insert("![图片描述](图片地址)", "图片") },
+                new CtxItem { Text = "链接", OnClick = () => insert("[链接文字](https://)", "链接") },
+                new CtxItem { Text = "代码块", OnClick = () => insert("```csharp\n// 代码\n```", "代码块") },
+                new CtxItem { Text = "表格", OnClick = () => insert("| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |", "表格") },
+                new CtxItem { Text = "分割线", OnClick = () => insert("---", "分割线") },
+            };
+
+            var wrap = BuildCtxMenu(items, separatorAfter: -1, out _);
+            _root.Add(wrap);
+
+            var rootPos = _root.worldBound.position;
+            var b = anchorItem.worldBound;
+            var maxX = Mathf.Max(6f, _root.resolvedStyle.width - CtxW - 6f);
+            var maxY = Mathf.Max(6f, _root.resolvedStyle.height - CtxH - 6f);
+            wrap.style.left = Mathf.Clamp(b.xMax - rootPos.x + 6f, 6f, maxX);
+            wrap.style.top = Mathf.Clamp(b.yMin - rootPos.y - CtxPadY, 6f, maxY);
+
+            wrap.RegisterCallback<PointerEnterEvent>(_ => CancelHideCtxSubMenu());
+            wrap.RegisterCallback<PointerLeaveEvent>(_ => ScheduleHideCtxSubMenu());
+            _ctxSubMenu = wrap;
+        }
+
+        /// <summary>用美术资源搭一个右键菜单：容器整图 + 逐行绝对定位（行高按胶囊比例，间隙按内容自动摊平）。</summary>
+        private VisualElement BuildCtxMenu(IReadOnlyList<CtxItem> items, int separatorAfter, out List<VisualElement> itemElements)
+        {
+            var wrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            wrap.style.position = Position.Absolute;
+            wrap.style.width = CtxW;
+            wrap.style.height = CtxH;
+            Ui.SetBackground(wrap, CtxArt + "context_menu_with_shadow", stretch: true);
+
+            var n = items.Count;
+            var hasSep = separatorAfter >= 0 && separatorAfter < n - 1;
+            var itemW = CtxPanelW - 2f * CtxPadX;
+            var slots = (n - 1) + (hasSep ? 2 : 0);
+            var contentH = CtxPanelH - 2f * CtxPadY;
+            var gap = slots > 0 ? (contentH - n * CtxItemH - (hasSep ? CtxSepH : 0f)) / slots : 0f;
+
+            itemElements = new List<VisualElement>(n);
+            var y = CtxPanelY + CtxPadY;
+
+            for (var i = 0; i < n; i++)
+            {
+                var it = items[i];
+
+                var item = new VisualElement();
+                item.style.position = Position.Absolute;
+                item.style.left = CtxPanelX + CtxPadX;
+                item.style.top = y;
+                item.style.width = itemW;
+                item.style.height = CtxItemH;
+                item.style.flexDirection = FlexDirection.Row;
+                item.style.alignItems = Align.Center;
+                item.style.paddingLeft = CtxItemPadL;
+                item.style.paddingRight = CtxItemPadR;
+
+                // 悬停底图先加进来：按 DOM 顺序绘制，它在图标与文字之下
+                var hover = new VisualElement { pickingMode = PickingMode.Ignore };
+                hover.style.position = Position.Absolute;
+                hover.style.left = 0;
+                hover.style.right = 0;
+                hover.style.top = 0;
+                hover.style.bottom = 0;
+                hover.style.display = DisplayStyle.None;
+                Ui.SetBackground(hover, CtxArt + "item_active_bg", stretch: true);
+                item.Add(hover);
+
+                if (!string.IsNullOrEmpty(it.Icon))
+                {
+                    var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                    icon.style.height = CtxIconH;
+                    icon.style.width = CtxIconH * Ui.TextureAspect(it.Icon);
+                    icon.style.marginRight = CtxIconGap;
+                    icon.style.flexShrink = 0;
+                    Ui.SetBackground(icon, it.Icon);
+                    item.Add(icon);
+                }
+
+                if (!string.IsNullOrEmpty(it.Label))
+                {
+                    var label = new VisualElement { pickingMode = PickingMode.Ignore };
+                    label.style.height = CtxLabelH;
+                    label.style.width = CtxLabelH * Ui.TextureAspect(it.Label);
+                    label.style.flexShrink = 0;
+                    Ui.SetBackground(label, it.Label);
+                    item.Add(label);
+                }
+                else
+                {
+                    var text = new Label(it.Text) { pickingMode = PickingMode.Ignore };
+                    text.style.fontSize = CtxLabelH;
+                    if (T.BodyFont != null) text.style.unityFontDefinition = FontDefinition.FromFont(T.BodyFont);
+                    text.style.color = T.InkDark;
+                    item.Add(text);
+                }
+
+                if (it.Arrow)
+                {
+                    var arrow = new VisualElement { pickingMode = PickingMode.Ignore };
+                    arrow.style.position = Position.Absolute;
+                    arrow.style.right = CtxItemPadR;
+                    arrow.style.top = (CtxItemH - CtxArrowH) * 0.5f;
+                    arrow.style.height = CtxArrowH;
+                    arrow.style.width = CtxArrowH * Ui.TextureAspect(CtxArt + "icon_submenu_arrow");
+                    Ui.SetBackground(arrow, CtxArt + "icon_submenu_arrow");
+                    item.Add(arrow);
+                }
+
+                if (!it.Enabled)
+                {
+                    item.pickingMode = PickingMode.Ignore;
+                    item.style.opacity = 0.38f;
+                }
+                else
+                {
+                    item.RegisterCallback<PointerEnterEvent>(_ => hover.style.display = DisplayStyle.Flex);
+                    item.RegisterCallback<PointerLeaveEvent>(_ => hover.style.display = DisplayStyle.None);
+                    if (it.OnClick != null) item.RegisterCallback<ClickEvent>(_ => it.OnClick());
+                }
+
+                wrap.Add(item);
+                itemElements.Add(item);
+                y += CtxItemH;
+
+                if (hasSep && i == separatorAfter)
+                {
+                    y += gap;
+                    var sep = new VisualElement { pickingMode = PickingMode.Ignore };
+                    sep.style.position = Position.Absolute;
+                    sep.style.left = CtxPanelX + CtxPadX;
+                    sep.style.top = y;
+                    sep.style.width = itemW;
+                    sep.style.height = CtxSepH;
+                    Ui.SetBackground(sep, CtxArt + "menu_separator", stretch: true);
+                    wrap.Add(sep);
+                    y += CtxSepH + gap;
+                }
+                else if (i < n - 1)
+                {
+                    y += gap;
+                }
             }
 
-            item.RegisterCallback<PointerEnterEvent>(_ =>
-                item.style.backgroundColor = ColorUtil.WithAlpha(T.Accent, 0.16f));
-            item.RegisterCallback<PointerLeaveEvent>(_ => item.style.backgroundColor = Color.clear);
-            item.RegisterCallback<ClickEvent>(_ => onClick?.Invoke());
-            card.Add(item);
+            return wrap;
+        }
+
+        private void ScheduleHideCtxSubMenu()
+        {
+            _ctxSubHide?.Pause();
+            _ctxSubHide = _root.schedule.Execute(CloseCtxSubMenu);
+            _ctxSubHide.ExecuteLater(220);
+        }
+
+        private void CancelHideCtxSubMenu()
+        {
+            _ctxSubHide?.Pause();
+            _ctxSubHide = null;
+        }
+
+        private void CloseCtxSubMenu()
+        {
+            CancelHideCtxSubMenu();
+            if (_ctxSubMenu == null) return;
+            _ctxSubMenu.RemoveFromHierarchy();
+            _ctxSubMenu = null;
         }
 
         private void DismissPreviewContextMenu(PointerDownEvent evt)
         {
             if (_ctxMenu == null) return;
             if (_ctxMenu.worldBound.Contains(evt.position)) return;
+            if (_ctxSubMenu != null && _ctxSubMenu.worldBound.Contains(evt.position)) return;
             ClosePreviewContextMenu();
         }
 
         private void ClosePreviewContextMenu()
         {
+            CloseCtxSubMenu();
             if (_ctxMenu == null) return;
             _ctxMenu.RemoveFromHierarchy();
             _ctxMenu = null;
@@ -2370,6 +2953,230 @@ namespace DeniaMd.Shell
             GUIUtility.systemCopyBuffer = text;
             ClosePreviewContextMenu();
             Notify("已复制");
+        }
+
+        private void CutPreviewSelection()
+        {
+            if (!TryGetPreviewSelection(out var text)) return;
+            if (!TryGetSelectionSourceRange(out var start, out var end)) return;
+
+            GUIUtility.systemCopyBuffer = text;
+            ReplaceSourceRange(start, end, string.Empty, "已剪切");
+        }
+
+        private void DeletePreviewSelection()
+        {
+            if (!TryGetSelectionSourceRange(out var start, out var end)) return;
+            ReplaceSourceRange(start, end, string.Empty, "已删除");
+        }
+
+        private void PasteIntoPreview()
+        {
+            var clip = GUIUtility.systemCopyBuffer ?? string.Empty;
+            if (clip.Length == 0)
+            {
+                Notify("剪贴板为空");
+                return;
+            }
+
+            if (TryGetSelectionSourceRange(out var start, out var end))
+                ReplaceSourceRange(start, end, clip, "已粘贴");
+            else
+                InsertAtEnd(clip, "已粘贴");
+        }
+
+        private void InsertSnippet(string markdown, string what)
+        {
+            if (TryGetSelectionSourceRange(out var start, out var end))
+                ReplaceSourceRange(start, end, "\n\n" + markdown + "\n\n", "已插入" + what);
+            else
+                InsertAtEnd(markdown, "已插入" + what);
+        }
+
+        private void InsertAtEnd(string content, string notify)
+        {
+            var text = _currentText ?? string.Empty;
+            var prefix = text.Length == 0 || text.EndsWith("\n\n") ? string.Empty : text.EndsWith("\n") ? "\n" : "\n\n";
+            ReplaceSourceRange(text.Length, text.Length, prefix + content + "\n\n", notify);
+        }
+
+        /// <summary>把当前选择换算成 md 源码区间（锚点标签 → 焦点标签，首尾按逐字符偏移）。</summary>
+        private bool TryGetSelectionSourceRange(out int start, out int end)
+        {
+            start = end = -1;
+            if (!_selValid) return false;
+            if (!TryOrderSelection(out var from, out var fromIdx, out var to, out var toIdx)) return false;
+
+            start = SourceOffsetOf(_selectableLabels[from], fromIdx);
+            end = SourceOffsetOf(_selectableLabels[to], toIdx);
+            return start >= 0 && end >= start;
+        }
+
+        private int SourceOffsetOf(Label label, int plainIdx)
+        {
+            if (label.userData is not MarkdownRenderer.SourceSpan span) return -1;
+
+            var len = PlainLength(label);
+            if (span.Offsets != null && span.Offsets.Length == len)
+            {
+                if (plainIdx <= 0) return len > 0 ? span.Offsets[0] : span.Start;
+                if (plainIdx >= len) return span.End;
+                return span.Offsets[plainIdx];
+            }
+
+            // 逐字符映射不可用（行内图片、标题裁剪等）时退到块级定位
+            return Mathf.Clamp(span.Start + plainIdx, span.Start, span.End);
+        }
+
+        private void ReplaceSourceRange(int start, int end, string replacement, string notify)
+        {
+            var text = _currentText ?? string.Empty;
+            start = Mathf.Clamp(start, 0, text.Length);
+            end = Mathf.Clamp(end, start, text.Length);
+
+            var updated = text.Substring(0, start) + replacement + text.Substring(end);
+            var cursor = start + replacement.Length;
+
+            _model.SetText(updated, cursor, coalesce: false);
+            _currentText = updated;
+            _lastDraftText = updated;
+            _lastEditUtc = DateTime.UtcNow;
+            _editor.Text = updated;
+            _editor.SetCursor(cursor);
+
+            ClosePreviewContextMenu();
+            RenderDocument();
+            UpdateTitle();
+            UpdateStatus();
+            Notify(notify);
+        }
+
+        // ==================== 编辑模式右键菜单 ====================
+
+        private void OnEditorPointerDown(PointerDownEvent evt)
+        {
+            if (evt.button != 1) return;
+            evt.StopPropagation();
+
+            var pos = _root.WorldToLocal(evt.position);
+            // 选区在右键那一刻取好：文本框随后会把光标挪到右键位置
+            TryGetEditorSelection(out var selected, out var start, out var end);
+
+            _root.schedule.Execute(() =>
+            {
+                if (end > start) _editor.SelectRange(start, end - start);
+                ShowEditorContextMenu(pos, selected, start, end);
+            });
+        }
+
+        private void ShowEditorContextMenu(Vector2 localPos, string selected, int start, int end)
+        {
+            ClosePreviewContextMenu();
+
+            var hasSelection = !string.IsNullOrEmpty(selected);
+
+            var items = new List<CtxItem>
+            {
+                new CtxItem
+                {
+                    Icon = CtxArt + "icon_copy", Label = CtxArt + "label_copy", Enabled = hasSelection,
+                    OnClick = () =>
+                    {
+                        GUIUtility.systemCopyBuffer = selected;
+                        ClosePreviewContextMenu();
+                        // 点菜单项会让文本框失焦并清掉选区，复制完把选区还回去
+                        _editor.Focus();
+                        if (end > start) _editor.SelectRange(start, end - start);
+                        Notify("已复制");
+                    },
+                },
+                new CtxItem
+                {
+                    Icon = CtxArt + "icon_paste", Label = CtxArt + "label_paste",
+                    OnClick = () =>
+                    {
+                        var clip = GUIUtility.systemCopyBuffer ?? string.Empty;
+                        if (clip.Length == 0) { Notify("剪贴板为空"); return; }
+                        EditorReplaceRange(start, end, clip, "已粘贴");
+                    },
+                },
+                new CtxItem
+                {
+                    Icon = CtxArt + "icon_cut", Label = CtxArt + "label_cut", Enabled = hasSelection,
+                    OnClick = () =>
+                    {
+                        GUIUtility.systemCopyBuffer = selected;
+                        EditorReplaceRange(start, end, string.Empty, "已剪切");
+                    },
+                },
+                new CtxItem
+                {
+                    Icon = CtxArt + "icon_delete", Label = CtxArt + "label_delete", Enabled = hasSelection,
+                    OnClick = () => EditorReplaceRange(start, end, string.Empty, "已删除"),
+                },
+                new CtxItem { Icon = CtxArt + "icon_insert", Label = CtxArt + "label_insert", Arrow = true },
+            };
+
+            var wrap = BuildCtxMenu(items, separatorAfter: 3, out var itemElements);
+            _root.Add(wrap);
+
+            var insertItem = itemElements[4];
+            insertItem.RegisterCallback<PointerEnterEvent>(_ => ShowCtxSubMenu(insertItem, EditorInsertSnippet));
+            insertItem.RegisterCallback<PointerLeaveEvent>(_ => ScheduleHideCtxSubMenu());
+            insertItem.RegisterCallback<ClickEvent>(_ => ShowCtxSubMenu(insertItem, EditorInsertSnippet));
+
+            var maxX = Mathf.Max(6f, _root.resolvedStyle.width - CtxW - 6f);
+            var maxY = Mathf.Max(6f, _root.resolvedStyle.height - CtxH - 6f);
+            wrap.style.left = Mathf.Clamp(localPos.x, 6f, maxX);
+            wrap.style.top = Mathf.Clamp(localPos.y, 6f, maxY);
+
+            _ctxMenu = wrap;
+            _root.RegisterCallback<PointerDownEvent>(DismissPreviewContextMenu, TrickleDown.TrickleDown);
+        }
+
+        private bool TryGetEditorSelection(out string text, out int start, out int end)
+        {
+            text = null;
+            start = end = 0;
+
+            var selection = _editor?.Field?.textSelection;
+            var raw = _editor?.Text ?? string.Empty;
+            if (selection == null) return false;
+
+            start = Mathf.Clamp(Mathf.Min(selection.cursorIndex, selection.selectIndex), 0, raw.Length);
+            end = Mathf.Clamp(Mathf.Max(selection.cursorIndex, selection.selectIndex), 0, raw.Length);
+            if (end > start) text = raw.Substring(start, end - start);
+            return true;
+        }
+
+        private void EditorReplaceRange(int start, int end, string replacement, string notify)
+        {
+            var text = _editor.Text ?? string.Empty;
+            start = Mathf.Clamp(start, 0, text.Length);
+            end = Mathf.Clamp(end, start, text.Length);
+
+            var updated = text.Substring(0, start) + replacement + text.Substring(end);
+            var cursor = start + replacement.Length;
+
+            _model.SetText(updated, cursor, coalesce: false);
+            _currentText = updated;
+            _lastDraftText = updated;
+            _lastEditUtc = DateTime.UtcNow;
+            _editor.Text = updated;
+            _editor.Focus();
+            _editor.SetCursor(cursor);   // 先聚焦再设光标：聚焦会把全文选中
+
+            ClosePreviewContextMenu();
+            RenderDocument();
+            UpdateTitle();
+            UpdateStatus();
+            Notify(notify);
+        }
+
+        private void EditorInsertSnippet(string markdown, string what)
+        {
+            TryGetEditorSelection(out _, out var start, out var end);
+            EditorReplaceRange(start, end, "\n\n" + markdown + "\n\n", "已插入" + what);
         }
 
         private static void Quit()

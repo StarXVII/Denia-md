@@ -232,8 +232,10 @@ namespace DeniaMd.Tests
             var result = NewRenderer().Render("比较 List<int> 与 Dictionary<string, int>\n");
 
             var label = result.Root.Q<Label>(className: "mm-md-p");
-            StringAssert.Contains("&lt;int&gt;", label.text);
+            // 每个 < 后面必须跟零宽空格，否则会被当成富文本标签吞掉
+            StringAssert.Contains("<\u200Bint>", label.text);
             Assert.IsFalse(label.text.Contains("<int>"));
+            Assert.IsFalse(label.text.Contains("&lt;"), "这版引擎不解码实体，不能转义成 &lt;");
         }
 
         [Test]

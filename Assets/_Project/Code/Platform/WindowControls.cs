@@ -75,8 +75,27 @@ namespace DeniaMd.Platform
 
         private static IntPtr Hwnd()
         {
-            var h = GetActiveWindow();
-            return h != IntPtr.Zero ? h : GetForegroundWindow();
+            // 只动自己进程的窗口：GetActiveWindow/GetForegroundWindow 可能指向别的程序
+            var h = FindOwnWindow();
+            return h != IntPtr.Zero ? h : GetActiveWindow();
+        }
+
+        private static IntPtr FindOwnWindow()
+        {
+            var pid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            IntPtr found = IntPtr.Zero;
+
+            EnumWindows((hWnd, _) =>
+            {
+                if (!IsWindowVisible(hWnd)) return true;
+                GetWindowThreadProcessId(hWnd, out var windowPid);
+                if (windowPid != pid) return true;
+
+                found = hWnd;
+                return false;
+            }, IntPtr.Zero);
+
+            return found;
         }
 
         private static long GetStyle(IntPtr hwnd) => IntPtr.Size == 8
@@ -89,8 +108,12 @@ namespace DeniaMd.Platform
             else SetWindowLongW(hwnd, GwlStyle, new IntPtr((int)style));
         }
 
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
         [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
-        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
