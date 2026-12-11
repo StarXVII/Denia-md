@@ -169,6 +169,11 @@ namespace DeniaMd.Shell
             _root.style.flexGrow = 1;
             _root.style.height = Length.Percent(100);
 
+            // UI Toolkit 只在「有焦点元素」时派发键盘事件。
+            // 根节点不可聚焦、启动后又没人拿焦点，结果就是所有快捷键（含 Ctrl+C/V）全哑。
+            _root.focusable = true;
+            _root.tabIndex = -1;
+
             BuildTitleBar();
             BuildToolbar();
             BuildBody();
@@ -181,6 +186,16 @@ namespace DeniaMd.Shell
             RegisterShortcuts();
             UpdateTitle();
 
+            // 启动即把焦点给根，让快捷键立刻可用；点了可聚焦控件时不要抢
+            void EnsureRootFocus()
+            {
+                if (_root.panel?.focusController?.focusedElement == null) _root.Focus();
+            }
+
+            _root.schedule.Execute(EnsureRootFocus).ExecuteLater(120);
+            _root.RegisterCallback<PointerDownEvent>(_ => _root.schedule.Execute(EnsureRootFocus).ExecuteLater(0),
+                TrickleDown.TrickleDown);
+
             _theme.Changed += OnThemeChanged;
             _root.schedule.Execute(() => _theme.CheckForChanges()).Every(1000);
 
@@ -188,6 +203,7 @@ namespace DeniaMd.Shell
             if (Core.Services.HasStorage)
                 _draft = new Document.DraftStore(Core.Services.Storage.CacheDir);
             _root.schedule.Execute(AutoSaveTick).Every(1000);
+
         }
 
         // ==================== 标题栏 ====================
