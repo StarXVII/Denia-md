@@ -19,6 +19,9 @@ namespace DeniaMd.Markdown
         /// <summary>当前文档所在目录，用于解析相对图片路径。</summary>
         public string BaseDirectory;
 
+        /// <summary>块控件缓存；为 null 时每次都重建。</summary>
+        public BlockCache Cache;
+
         public static readonly MarkdownRenderOptions Default = new MarkdownRenderOptions();
     }
 
@@ -129,6 +132,34 @@ namespace DeniaMd.Markdown
         private VisualElement RenderBlock(Block block, MarkdownRenderResult result)
         {
             result.BlockCount++;
+
+            // 按「块源码 + 渲染选项」做键：同一段内容第二次进来直接复用上次的元素
+            var key = BlockKey(block);
+            if (_options?.Cache != null && _options.Cache.TryTake(key, out var cached))
+            {
+                cached.RemoveFromHierarchy();
+                return cached;
+            }
+
+            var built = RenderBlockCore(block, result);
+            _options?.Cache?.Put(key, built);
+            return built;
+        }
+
+        /// <summary>缓存键：块在源码里的原文，加上会影响渲染结果的选项。</summary>
+        private string BlockKey(Block block)
+        {
+            if (_options?.Cache == null || _source.Length == 0) return null;
+
+            var start = System.Math.Max(0, block.Span.Start);
+            var end = System.Math.Min(_source.Length, block.Span.End);
+            if (end <= start) return null;
+
+            return (_options.SkipFirstHeading ? "s1|" : "s0|") + _source.Substring(start, end - start);
+        }
+
+        private VisualElement RenderBlockCore(Block block, MarkdownRenderResult result)
+        {
 
             switch (block)
             {

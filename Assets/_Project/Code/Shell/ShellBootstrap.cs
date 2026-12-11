@@ -65,6 +65,7 @@ namespace DeniaMd.Shell
                 ApplyStartupMyPanel(shell);
                 ApplyStartupFind(shell);
                 RunPickerSelfTest();
+                RunRenderTwice(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
 
@@ -226,6 +227,24 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常保持默认缩放
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-render-twice</c> 连渲染两次，验证块缓存。</summary>
+        private static void RunRenderTwice(AppShell shell)
+        {
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                {
+                    if (!string.Equals(a, "-denia-render-twice", StringComparison.OrdinalIgnoreCase)) continue;
+                    shell.DebugRenderTwice();
+                    return;
+                }
+            }
+            catch
+            {
+                // 调试参数异常不影响启动
             }
         }
 

@@ -55,6 +55,9 @@ namespace DeniaMd.Shell
             = new List<(VisualElement, VisualElement, Label, string, int)>();
 
         private string _activeAnchor;
+
+        /// <summary>块控件缓存：同一段内容第二次渲染直接复用（T3-08）。</summary>
+        private readonly Markdown.BlockCache _blockCache = new Markdown.BlockCache();
         private VisualElement _fileListHost;
         private VisualElement _recentHost;
         private Label _statusInfo;
@@ -504,6 +507,13 @@ namespace DeniaMd.Shell
 
         /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片，供截图回归。</summary>
         public void DebugOpenMyPanel() => ToggleMyPanel();
+
+        /// <summary>调试用：<c>-denia-render-twice</c> 连续渲染两次，量缓存效果。</summary>
+        public void DebugRenderTwice()
+        {
+            RenderDocument();
+            RenderDocument();
+        }
 
         /// <summary>调试用：<c>-denia-find [词]</c> 打开查找替换条并预填查询，供截图回归。</summary>
         public void DebugOpenFind(string query)
@@ -1699,8 +1709,16 @@ namespace DeniaMd.Shell
             {
                 SkipFirstHeading = true,
                 BaseDirectory = baseDir,
+                Cache = _blockCache,
             });
+
+            _blockCache.ResetStats();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             _rendered = renderer.Render(_currentText);
+            watch.Stop();
+
+            SecureLog.Info($"[Render] {_rendered.BlockCount} 块 / {_rendered.CharCount} 字符 / " +
+                           $"缓存命中 {_blockCache.Hits} 未命中 {_blockCache.Misses} / {watch.ElapsedMilliseconds}ms");
 
             if (!string.IsNullOrEmpty(_rendered.Title))
                 _content.Add(BuildHero(_rendered.Title, _rendered.Subtitle));
@@ -2397,6 +2415,10 @@ namespace DeniaMd.Shell
         private void OnThemeChanged(SkinTokens tokens)
         {
             _theme.Changed -= OnThemeChanged;
+
+            // 块里的颜色是内联样式，换肤后复用会留下旧色
+            _blockCache.Clear();
+
             Build();
             RenderDocument();
             RebuildFileList();
