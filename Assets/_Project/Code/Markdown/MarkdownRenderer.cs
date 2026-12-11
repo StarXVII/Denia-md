@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using DeniaMd.Core;
 using DeniaMd.Theme;
 using Markdig;
 using Markdig.Extensions.Tables;
@@ -22,6 +23,12 @@ namespace DeniaMd.Markdown
         /// <summary>块控件缓存；为 null 时每次都重建。</summary>
         public BlockCache Cache;
 
+        /// <summary>
+        /// 首屏同步渲染的块数上限，其余分帧补齐。
+        /// 设成 0 或负数表示一次性全渲染（测试用）。
+        /// </summary>
+        public int InitialBlockBudget = 40;
+
         public static readonly MarkdownRenderOptions Default = new MarkdownRenderOptions();
     }
 
@@ -35,6 +42,48 @@ namespace DeniaMd.Markdown
         public int HeadingCount;
         public int CharCount;
         public int BlockCount;
+
+        // ---- 渐进式渲染（T3-07）----
+        // 首屏只渲染前若干块，其余分帧补齐，避免 1MB 文档卡在首帧。
+
+        /// <summary>还没渲染的块（首屏预算之外）。</summary>
+        internal Queue<Block> Pending;
+
+        /// <summary>渲染单块并挂到 <see cref="PendingParent"/> 上。</summary>
+        internal Func<Block, VisualElement> RenderOne;
+
+        internal VisualElement PendingParent;
+
+        public bool HasPending => Pending != null && Pending.Count > 0;
+
+        /// <summary>待渲染块数（跨程序集只读，不暴露队列本身）。</summary>
+        public int PendingCount => Pending?.Count ?? 0;
+
+        /// <summary>本帧补渲染，最多 <paramref name="max"/> 块。返回实际渲染数。</summary>
+        public int FillNext(int max)
+        {
+            if (!HasPending || RenderOne == null || PendingParent == null) return 0;
+
+            var done = 0;
+            while (done < max && Pending.Count > 0)
+            {
+                var block = Pending.Dequeue();
+                var element = RenderOne(block);
+                if (element == null) { done++; continue; }
+
+                if (element == PendingParent)
+                {
+                    SecureLog.Warn($"[Render] 块渲染返回了父节点本身，已跳过：{block.GetType().Name}");
+                    done++;
+                    continue;
+                }
+
+                PendingParent.Add(element);
+                done++;
+            }
+
+            return done;
+        }
     }
 
     /// <summary>
@@ -100,6 +149,7 @@ namespace DeniaMd.Markdown
             result.Root.style.alignSelf = Align.Center;
             result.Root.style.width = Length.Percent(100);
 
+            _allowSplit = true;
             var doc = MarkdownService.Parse(markdown);
             if (doc == null)
             {
@@ -111,6 +161,10 @@ namespace DeniaMd.Markdown
             }
 
             result.Outline = MarkdownService.ExtractOutline(doc);
+
+            // 标题数从 AST 数，不能靠渲染时累加 —— 渐进式渲染下首屏只渲染了几十块，
+            // 累加出来的数字会远小于实际（1MB 文档实测只数到 7 个）
+            result.HeadingCount = CountHeadings(result.Outline);
             result.CharCount = CountChars(markdown);
             result.Title = FindFirstHeadingText(doc);
             result.Subtitle = FindFirstQuoteText(doc);
@@ -120,12 +174,52 @@ namespace DeniaMd.Markdown
             return result;
         }
 
+        /// <summary>
+        /// 只允许「最外层那一次」RenderBlocks 切分队列。
+        /// 用一次性开关而不是递归深度：FillNext 补渲染时深度已经归零，
+        /// 用深度判断会把引用块内部的递归误当成顶层，把 PendingParent 指到子容器上，
+        /// 结果就是「元素加到自身」。
+        /// </summary>
+        private bool _allowSplit;
+
         private void RenderBlocks(ContainerBlock blocks, VisualElement parent, MarkdownRenderResult result)
         {
+            var canSplit = _allowSplit;
+            _allowSplit = false;
+
+            var budget = canSplit ? (_options?.InitialBlockBudget ?? 0) : 0;
+
+            if (budget <= 0)
+            {
+                // 一次性渲染（单元测试与短文档走这条）
+                foreach (var block in blocks)
+                {
+                    var element = RenderBlock(block, result);
+                    if (element != null) parent.Add(element);
+                }
+                return;
+            }
+
+            var rendered = 0;
             foreach (var block in blocks)
             {
-                var element = RenderBlock(block, result);
-                if (element != null) parent.Add(element);
+                if (rendered < budget)
+                {
+                    var element = RenderBlock(block, result);
+                    if (element != null) parent.Add(element);
+                    rendered++;
+                    continue;
+                }
+
+                // 超出首屏预算：排队，交给外壳分帧补
+                result.Pending ??= new Queue<Block>();
+                result.Pending.Enqueue(block);
+            }
+
+            if (result.Pending != null && result.Pending.Count > 0)
+            {
+                result.RenderOne = block => RenderBlock(block, result);
+                result.PendingParent = parent;
             }
         }
 
@@ -232,7 +326,7 @@ namespace DeniaMd.Markdown
 
         private VisualElement RenderHeading(HeadingBlock heading, MarkdownRenderResult result)
         {
-            result.HeadingCount++;
+
             var text = MarkdownService.GetPlainText(heading).Trim();
 
             if (_options.SkipFirstHeading && !_skippedHeroHeading && heading.Level == 1)
@@ -280,6 +374,19 @@ namespace DeniaMd.Markdown
 
         private readonly Dictionary<string, int> _seenSlugs = new Dictionary<string, int>();
         private int _listDepth;
+
+        private static int CountHeadings(IReadOnlyList<MarkdownOutlineNode> nodes)
+        {
+            if (nodes == null) return 0;
+
+            var count = 0;
+            foreach (var node in nodes)
+            {
+                count++;
+                count += CountHeadings(node.Children);
+            }
+            return count;
+        }
 
         /// <summary>取图片的 alt 文字（链接节点的纯文本内容）。</summary>
         private static string ExtractAltText(LinkInline link)

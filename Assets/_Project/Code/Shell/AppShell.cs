@@ -1335,7 +1335,7 @@ namespace DeniaMd.Shell
                 if (Mathf.Approximately(y, _lastEditorScrollY)) return;
                 _lastEditorScrollY = y;
                 UpdateEditorScrollbar();
-            }).Every(16);
+            }).Every(1);   // 每帧补一批：40 块/16ms 时 1MB 要 5 秒才补完
         }
 
         private void SetEditorScrollRatio(float ratio)
@@ -1417,7 +1417,7 @@ namespace DeniaMd.Shell
                 if (Mathf.Approximately(y, _lastScrollY)) return;
                 _lastScrollY = y;
                 UpdateScrollbar();
-            }).Every(16);
+            }).Every(1);   // 每帧补一批：40 块/16ms 时 1MB 要 5 秒才补完
         }
 
         private void SetScrollRatio(float ratio)
@@ -1717,8 +1717,11 @@ namespace DeniaMd.Shell
             _rendered = renderer.Render(_currentText);
             watch.Stop();
 
-            SecureLog.Info($"[Render] {_rendered.BlockCount} 块 / {_rendered.CharCount} 字符 / " +
-                           $"缓存命中 {_blockCache.Hits} 未命中 {_blockCache.Misses} / {watch.ElapsedMilliseconds}ms");
+            SecureLog.Info($"[Render] 首屏 {_rendered.BlockCount} 块 / {_rendered.CharCount} 字符 / " +
+                           $"缓存命中 {_blockCache.Hits} 未命中 {_blockCache.Misses} / {watch.ElapsedMilliseconds}ms" +
+                           (_rendered.HasPending ? " / 余下分帧补" : ""));
+
+            ScheduleProgressiveFill(_rendered, watch);
 
             if (!string.IsNullOrEmpty(_rendered.Title))
                 _content.Add(BuildHero(_rendered.Title, _rendered.Subtitle));
@@ -2218,6 +2221,38 @@ namespace DeniaMd.Shell
         /// 滚动时高亮当前章节：取「最后一个已滚过视口顶部的标题」。
         /// 用 worldBound 比较，锚点元素在滚动内容里，坐标已经是面板坐标。
         /// </summary>
+        /// <summary>
+        /// 把首屏预算之外的块分帧补齐（T3-07）。
+        /// 每帧最多 40 块，填完把总耗时打进日志，方便量「1MB 首屏」。
+        /// </summary>
+        private void ScheduleProgressiveFill(Markdown.MarkdownRenderResult result, System.Diagnostics.Stopwatch watch)
+        {
+            if (result == null || !result.HasPending) return;
+
+            var total = result.PendingCount;
+            IVisualElementScheduledItem item = null;
+
+            item = _root.schedule.Execute(() =>
+            {
+                try
+                {
+                    result.FillNext(200);
+                }
+                catch (Exception e)
+                {
+                    SecureLog.Error("[Fill] 补齐失败", e);
+                    item?.Pause();
+                    return;
+                }
+
+                if (!result.HasPending)
+                {
+                    item?.Pause();
+                    SecureLog.Info($"[Render] 补齐 {total} 块，总计 {watch.ElapsedMilliseconds}ms");
+                }
+            }).Every(1);   // 每帧补一批：40 块/16ms 时 1MB 要 5 秒才补完
+        }
+
         private void UpdateOutlineActive()
         {
             if (_outlineRows.Count == 0 || _rendered == null || _previewScroll == null) return;
