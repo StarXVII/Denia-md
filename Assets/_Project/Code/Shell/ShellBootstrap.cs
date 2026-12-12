@@ -24,6 +24,24 @@ namespace DeniaMd.Shell
         {
             try
             {
+                // 单实例：第二个进程只负责把文件转交给已运行的那个，然后自己退出。
+                // 带 -denia-* 调试参数时跳过，否则自动化截图会被运行中的实例抢走。
+                if (!HasDebugArgument())
+                {
+                    // 转交文件放系统临时目录：两个进程一定能算出同一个位置。
+                    // 不能用 Storage.CacheDir —— 它依赖存储初始化，而那个顺序不保证，
+                    // 实测两个进程会算出不同目录，单实例就形同虚设。
+                    var handoffDir = Path.Combine(Path.GetTempPath(), "DeniaMd");
+                    if (!SingleInstance.TryAcquire(handoffDir))
+                    {
+                        var pending = ResolveStartupDocuments();
+                        SingleInstance.ForwardToRunning(pending);
+                        SecureLog.Info("[Single] 已有实例在运行，转交后退出");
+                        Application.Quit();
+                        return;
+                    }
+                }
+
                 var document = UnityEngine.Object.FindFirstObjectByType<UIDocument>();
                 if (document == null)
                 {
@@ -62,12 +80,16 @@ namespace DeniaMd.Shell
                     foreach (var path in paths) shell.OpenDocument(path);
                 }
 
+                // 轮询其它进程转交过来的文件（双击 .md 时用）
+                root.schedule.Execute(() => PollOpenRequests(shell)).Every(400);
+
                 ApplyStartupMode(shell);
                 ApplyStartupScroll(shell);
                 ApplyStartupMyPanel(shell);
                 ApplyStartupFind(shell);
                 RunPickerSelfTest();
                 RunRenderTwice(shell);
+                RunCloseConfirm(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
 
@@ -229,6 +251,44 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常保持默认缩放
+            }
+        }
+
+        /// <summary>命令行里有没有 -denia-* 调试参数。</summary>
+        private static bool HasDebugArgument()
+        {
+            foreach (var a in Environment.GetCommandLineArgs())
+            {
+                if (a != null && a.StartsWith("-denia-", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>取走转交过来的文件并逐个打开（已开着会切过去）。</summary>
+        private static void PollOpenRequests(AppShell shell)
+        {
+            var paths = SingleInstance.TakeRequestedPaths();
+            if (paths.Length == 0) return;
+
+            SecureLog.Info($"[Single] 收到转交 {paths.Length} 个文件");
+            foreach (var path in paths) shell.OpenDocument(path);
+        }
+
+        /// <summary>调试用：<c>-denia-close-confirm</c> 制造未保存状态并触发关闭弹窗。</summary>
+        private static void RunCloseConfirm(AppShell shell)
+        {
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                {
+                    if (!string.Equals(a, "-denia-close-confirm", StringComparison.OrdinalIgnoreCase)) continue;
+                    shell.DebugCloseActiveTab();
+                    return;
+                }
+            }
+            catch
+            {
+                // 调试参数异常不影响启动
             }
         }
 

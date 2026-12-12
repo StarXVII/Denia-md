@@ -296,6 +296,7 @@ namespace DeniaMd.Shell
             }, art: Ui.MenuArt.View));
             menus.Add(MenuButton("UI/editor/label_help", new Ui.MenuEntry[]
             {
+                new Ui.MenuEntry("设为 .md 默认打开方式", SetupFileAssociation),
                 new Ui.MenuEntry("关于 Denia-md", () => Notify($"{AppInfo.ProductName} {AppInfo.Version} · 皮肤：{T.Meta?.name}"),
                     artIcon: "UI/menu/icon_info", artLabel: "UI/menu/label_about_denia_md"),
             }, art: Ui.MenuArt.About));
@@ -539,6 +540,25 @@ namespace DeniaMd.Shell
 
         /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片，供截图回归。</summary>
         public void DebugOpenMyPanel() => ToggleMyPanel();
+
+        /// <summary>
+        /// 登记 .md 关联并打开系统设置页。
+        /// 设置页做好之后这个入口挪进去，逻辑不用改。
+        /// </summary>
+        private void SetupFileAssociation()
+        {
+            var message = Platform.FileAssociation.StartSetup();
+            Notify(message);
+            SecureLog.Info("[Assoc] " + message);
+        }
+
+        /// <summary>调试用：把当前标签改脏再触发关闭，截弹窗用。</summary>
+        public void DebugCloseActiveTab()
+        {
+            if (Active == null) return;
+            _model.SetText(_model.Text + "\n\n(未保存的改动)", coalesce: false);
+            CloseTab(_activeTab);
+        }
 
         /// <summary>调试用：<c>-denia-render-twice</c> 连续渲染两次，量缓存效果。</summary>
         public void DebugRenderTwice()
@@ -1821,13 +1841,27 @@ namespace DeniaMd.Shell
             if (index < 0 || index >= _tabs.Count) return;
 
             var tab = _tabs[index];
-            if (tab.IsDirty && !ConfirmDiscard(tab.Title))
+
+            // 有未保存内容 → 三选弹窗，用户选完再真正关
+            if (tab.IsDirty)
             {
-                Notify("已取消关闭");
+                ShowCloseConfirm(index);
                 return;
             }
 
-            _draft?.Clear();
+            DoCloseTab(index, keepDraft: false);
+        }
+
+        /// <summary>真正执行关闭。keepDraft 为真表示「不保存」——先落草稿再关，回头还能恢复。</summary>
+        private void DoCloseTab(int index, bool keepDraft)
+        {
+            if (index < 0 || index >= _tabs.Count) return;
+
+            var tab = _tabs[index];
+
+            if (keepDraft) SaveDraft(tab);
+            else _draft?.Clear(tab.Path);
+
             _tabs.RemoveAt(index);
 
             if (_tabs.Count == 0)
@@ -1838,6 +1872,7 @@ namespace DeniaMd.Shell
                 RenderDocument();
                 UpdateTitle();
                 UpdateStatus();
+                SecureLog.Info("[Tab] 已关闭最后一个标签");
                 return;
             }
 
@@ -1855,18 +1890,177 @@ namespace DeniaMd.Shell
             UpdateStatus();
         }
 
+        private VisualElement _confirmLayer;
+
         /// <summary>
-        /// 未保存确认。
-        /// <para>
-        /// 真正的三选弹窗（保存 / 不保存 / 取消）还没做，所以这里**先不关**——
-        /// 宁可让用户多点一下「保存」，也不能静默丢内容。
-        /// 弹窗做好之后换成三选即可，调用方不用改。
-        /// </para>
+        /// 通用确认弹窗：一层遮罩 + 居中卡片 + 若干按钮。
+        /// 按钮从右往左排，最后一个参数为 true 的是主按钮（强调色填充）。
         /// </summary>
-        private bool ConfirmDiscard(string title)
+        private void ShowConfirm(string title, string message,
+            (string label, Action action, bool primary)[] buttons)
         {
-            Notify($"{title} 有未保存的修改，请先保存（Ctrl+S）再关闭");
-            return false;
+            CloseConfirm();
+
+            var layer = new VisualElement { name = "mm-confirm" };
+            layer.style.position = Position.Absolute;
+            layer.style.left = 0;
+            layer.style.top = 0;
+            layer.style.right = 0;
+            layer.style.bottom = 0;
+            layer.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.34f);
+            layer.style.alignItems = Align.Center;
+            layer.style.justifyContent = Justify.Center;
+
+            // 点遮罩等于取消（约定第一个按钮就是取消）
+            layer.RegisterCallback<ClickEvent>(_ =>
+            {
+                CloseConfirm();
+                if (buttons.Length > 0) buttons[0].action?.Invoke();
+            });
+
+            var card = new VisualElement();
+            card.style.width = 380;
+            card.style.paddingTop = T.SpacingL;
+            card.style.paddingBottom = T.SpacingM;
+            card.style.paddingLeft = T.SpacingL;
+            card.style.paddingRight = T.SpacingL;
+            card.style.backgroundColor = T.SurfaceLight;
+            card.style.borderTopLeftRadius = 14;
+            card.style.borderTopRightRadius = 14;
+            card.style.borderBottomLeftRadius = 14;
+            card.style.borderBottomRightRadius = 14;
+            card.style.borderTopWidth = 1;
+            card.style.borderBottomWidth = 1;
+            card.style.borderLeftWidth = 1;
+            card.style.borderRightWidth = 1;
+            var border = ColorUtil.WithAlpha(T.InkDark, 0.16f);
+            card.style.borderTopColor = border;
+            card.style.borderBottomColor = border;
+            card.style.borderLeftColor = border;
+            card.style.borderRightColor = border;
+            // 吃掉卡片上的点击，否则会冒泡到遮罩被当成取消
+            card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+
+            var heading = Ui.Text(title, "mm-text--strong");
+            heading.style.fontSize = T.BodySize + 2;
+            heading.style.color = T.InkDark;
+            heading.style.marginBottom = T.SpacingS;
+            card.Add(heading);
+
+            var body = Ui.Text(message, "mm-text--muted");
+            body.style.whiteSpace = WhiteSpace.Normal;
+            body.style.fontSize = T.BodySize - 1;
+            body.style.marginBottom = T.SpacingL;
+            card.Add(body);
+
+            var row = Ui.Row();
+            row.style.justifyContent = Justify.FlexEnd;
+            row.style.alignItems = Align.Center;
+
+            foreach (var (label, action, primary) in buttons)
+            {
+                var btn = new Button(() =>
+                {
+                    CloseConfirm();
+                    action?.Invoke();
+                })
+                { text = label };
+
+                btn.style.height = 30;
+                btn.style.paddingLeft = T.SpacingM;
+                btn.style.paddingRight = T.SpacingM;
+                btn.style.marginLeft = T.SpacingS;
+                btn.style.borderTopLeftRadius = 8;
+                btn.style.borderTopRightRadius = 8;
+                btn.style.borderBottomLeftRadius = 8;
+                btn.style.borderBottomRightRadius = 8;
+                btn.style.fontSize = T.BodySize - 1;
+
+                if (primary)
+                {
+                    btn.style.backgroundColor = T.Accent;
+                    btn.style.color = Color.white;
+                }
+                else
+                {
+                    btn.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.06f);
+                    btn.style.color = T.InkDark;
+                }
+
+                row.Add(btn);
+            }
+
+            card.Add(row);
+            layer.Add(card);
+            _root.Add(layer);
+            layer.BringToFront();
+            _confirmLayer = layer;
+        }
+
+        private void CloseConfirm()
+        {
+            if (_confirmLayer == null) return;
+            _confirmLayer.RemoveFromHierarchy();
+            _confirmLayer = null;
+        }
+
+        /// <summary>关闭未保存标签时的三选：保存 / 不保存 / 取消。</summary>
+        private void ShowCloseConfirm(int index)
+        {
+            var tab = _tabs[index];
+
+            ShowConfirm(
+                "还没保存",
+                $"「{tab.Title}」有未保存的修改。",
+                new[]
+                {
+                    ("取消", (Action)(() => Notify("已取消关闭")), false),
+                    ("不保存", (Action)(() => DoCloseTab(index, keepDraft: true)), false),
+                    ("保存并关闭", (Action)(() =>
+                    {
+                        if (!SaveTab(tab))
+                        {
+                            Notify("保存失败，标签未关闭");
+                            return;
+                        }
+                        DoCloseTab(index, keepDraft: false);
+                    }), true),
+                });
+        }
+
+        /// <summary>把某个标签的内容写成草稿（「不保存」时用，保证还能找回来）。</summary>
+        private void SaveDraft(Document.DocumentTab tab)
+        {
+            if (_draft == null || tab == null) return;
+
+            _draft.Save(new Document.DraftRecord
+            {
+                originalPath = tab.Path,
+                text = tab.Model.Text,
+                encodingName = tab.Model.Encoding?.WebName,
+                cursor = tab.Model.Cursor,
+            });
+        }
+
+        /// <summary>保存指定标签；成功返回 true。</summary>
+        private bool SaveTab(Document.DocumentTab tab)
+        {
+            if (tab == null || string.IsNullOrEmpty(tab.Path)) return false;
+
+            try
+            {
+                TextFileReader.WriteAllText(tab.Path, tab.Model.Text, tab.Model.Encoding);
+                tab.Model.MarkSaved();
+                _draft?.Clear(tab.Path);
+                UpdateStatus();
+                Notify("已保存 " + tab.Title);
+                return true;
+            }
+            catch (Exception e)
+            {
+                SecureLog.Error("[Shell] 保存标签失败", e);
+                return false;
+            }
         }
 
         private void RenderDocument(bool keepScroll = false)
@@ -2111,9 +2305,11 @@ namespace DeniaMd.Shell
                 TextFileReader.WriteAllText(target, _model.Text, _model.Encoding);
 
                 // 切到新文件：Load 会重置撤销栈，语义上正确（换文件了）
+                var previous = _currentPath;
                 _currentPath = target;
                 _model.Load(target, _model.Text, _model.Encoding);
-                _draft?.Clear();
+                _draft?.Clear(target);
+                if (!string.IsNullOrEmpty(previous)) _draft?.Clear(previous);
                 _lastDraftText = null;
 
                 if (_windowTitle != null)
@@ -2159,13 +2355,13 @@ namespace DeniaMd.Shell
         {
             if (_draft == null) return false;
 
-            var record = _draft.TryLoad();
+            var record = _draft.TryLoadNewest();
             if (record == null) return false;
 
             if (Document.DraftStore.IsStale(record))
             {
                 // 原文件在草稿之后被改过，说明用户已在别处保存，草稿作废
-                _draft.Clear();
+                _draft.Clear(record.originalPath);
                 SecureLog.Info("[Draft] 草稿已过期，丢弃");
                 return false;
             }
@@ -2227,7 +2423,7 @@ namespace DeniaMd.Shell
             {
                 TextFileReader.WriteAllText(_currentPath, _model.Text, _model.Encoding);
                 _model.MarkSaved();
-                _draft?.Clear();
+                _draft?.Clear(_currentPath);
                 _lastDraftText = null;
                 UpdateTitle();
                 UpdateStatus();
@@ -2267,6 +2463,7 @@ namespace DeniaMd.Shell
             {
                 if (evt.keyCode != KeyCode.Escape) return;
 
+                if (_confirmLayer != null) { CloseConfirm(); evt.StopPropagation(); return; }
                 if (_myPanel != null) { CloseMyPanel(); evt.StopPropagation(); return; }
                 if (_findBar != null && _findBar.IsOpen) { _findBar.Close(); evt.StopPropagation(); }
             }, TrickleDown.TrickleDown);
