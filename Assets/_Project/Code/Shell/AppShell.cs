@@ -123,6 +123,16 @@ namespace DeniaMd.Shell
 
         private EditorModel _model => Active?.Model ?? _noTabModel;
         private MarkdownEditor _editor;
+
+        /// <summary>大文档提示条：只在编辑/分栏模式下出现在编辑区顶部，可关闭。</summary>
+        private VisualElement _largeHint;
+        private Label _largeHintText;
+        private int _largeHintLength = -1;
+        private readonly System.Collections.Generic.HashSet<string> _largeHintDismissed =
+            new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>超过这个字符数就提示「打字可能跟不上」——实测 2 万字符约 180ms/键，3 万起明显。</summary>
+        private const int LargeDocHintThreshold = 30000;
         private VisualElement _editorPane;
         private ScrollView _previewScroll;
         /// <summary>空闲多久后写草稿。太短会频繁写盘，太长则崩溃时丢太多。</summary>
@@ -974,6 +984,67 @@ namespace DeniaMd.Shell
             return btn;
         }
 
+        /// <summary>
+        /// 大文档提示条。UI Toolkit 的 <c>TextField</c> 每次改动都会把整篇重新排版并生成字形网格，
+        /// 实测 2 万字符约 180ms/键、10 万字符约 550ms/键，已经跟不上手速；
+        /// 与其让用户以为「软件卡死了」，不如在这里说清楚，并提示阅读模式不受影响。
+        /// </summary>
+        private void BuildLargeDocHint()
+        {
+            _largeHint = Ui.Row();
+            _largeHint.name = "mm-large-hint";
+            _largeHint.style.display = DisplayStyle.None;
+            _largeHint.style.marginLeft = T.SpacingS;
+            _largeHint.style.marginRight = T.SpacingS;
+            _largeHint.style.marginTop = 6;
+            _largeHint.style.marginBottom = 2;
+            _largeHint.style.paddingLeft = T.SpacingM;
+            _largeHint.style.paddingRight = T.SpacingS;
+            _largeHint.style.paddingTop = 6;
+            _largeHint.style.paddingBottom = 6;
+            _largeHint.style.backgroundColor = ColorUtil.WithAlpha(T.Accent, 0.16f);
+            _largeHint.style.borderTopLeftRadius = T.RadiusInput;
+            _largeHint.style.borderTopRightRadius = T.RadiusInput;
+            _largeHint.style.borderBottomLeftRadius = T.RadiusInput;
+            _largeHint.style.borderBottomRightRadius = T.RadiusInput;
+
+            _largeHintText = Ui.Text(string.Empty, "mm-text--caption");
+            _largeHintText.style.flexGrow = 1;
+            _largeHintText.style.whiteSpace = WhiteSpace.Normal;
+            _largeHint.Add(_largeHintText);
+
+            var dismiss = Ui.Text("知道了", "mm-text--caption");
+            dismiss.tooltip = "本次运行不再提示这个文件";
+            dismiss.style.marginLeft = T.SpacingS;
+            dismiss.style.unityFontStyleAndWeight = FontStyle.Bold;
+            dismiss.RegisterCallback<ClickEvent>(_ =>
+            {
+                _largeHint.style.display = DisplayStyle.None;
+                _largeHintDismissed.Add(_currentPath ?? string.Empty);
+            });
+            _largeHint.Add(dismiss);
+
+            _editorPane.Insert(0, _largeHint);
+        }
+
+        /// <summary>按当前文档长度与被关闭的记录，决定提示条显不显示。</summary>
+        private void RefreshLargeDocHint()
+        {
+            if (_largeHint == null) return;
+
+            var length = _model?.Text?.Length ?? 0;
+            var show = _mode != AppMode.Read
+                       && length > LargeDocHintThreshold
+                       && !_largeHintDismissed.Contains(_currentPath ?? string.Empty);
+
+            _largeHint.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show) return;
+            if (_largeHintLength == length) return;   // 长度没变就不用重排这段文字
+
+            _largeHintLength = length;
+            _largeHintText.text = $"本文档较大（{length:N0} 字符），打字可能跟不上手；阅读模式不受影响。";
+        }
+
         /// <summary>查找条：贴在编辑区上方，Ctrl+F 打开。</summary>
         private void BuildFindBar()
         {
@@ -1686,6 +1757,7 @@ namespace DeniaMd.Shell
                 evt.StopPropagation();
             }, TrickleDown.TrickleDown);
 
+            BuildLargeDocHint();
             BuildFindBar();
 
             ApplyModeLayout();
@@ -1966,6 +2038,8 @@ namespace DeniaMd.Shell
                     _centerHost.Add(_previewHost);
                     break;
             }
+
+            RefreshLargeDocHint();
         }
 
         private VisualElement BuildRightSidebar()
@@ -3773,6 +3847,9 @@ namespace DeniaMd.Shell
 
             var dirty = _model.IsDirty ? " · 未保存" : string.Empty;
             _statusInfo.text = $"{Path.GetFileName(_currentPath)} · {chars:N0} 字 · {lines:N0} 行 · {headings} 个标题 · {enc}{dirty}";
+
+            // 状态栏在打开/切标签/每次编辑后都会走一遍，顺带把大文档提示对齐到当前文档
+            RefreshLargeDocHint();
         }
 
         private void UpdateProgress()
