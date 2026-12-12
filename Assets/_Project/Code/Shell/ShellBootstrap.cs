@@ -72,12 +72,18 @@ namespace DeniaMd.Shell
                 root.schedule.Execute(WindowControls.ApplyBorderless).ExecuteLater(700);
 
                 // 有未保存的草稿就直接顶上来，不再打开默认文档（否则会盖掉恢复的内容）
-                var restored = shell.TryRestoreDraft();
-                if (!restored)
+                // 启动顺序：命令行/文件关联指定的文档 > 上次会话 > 未保存草稿兜底 > 内置示例
+                shell.EnableFileDrop();   // 拖拽入窗要等窗口样式改完再挂钩子
+
+                var requested = ResolveCommandLineDocuments();
+                if (requested.Count > 0)
                 {
-                    // 支持一次拖入/传入多个文件：每个都开成一个标签
-                    var paths = ResolveStartupDocuments();
-                    foreach (var path in paths) shell.OpenDocument(path);
+                    // 用户明确指定了文件（双击 .md），就别再摊开上次的一堆标签
+                    foreach (var path in requested) shell.OpenDocument(path);
+                }
+                else if (!shell.TryRestoreSession())
+                {
+                    if (!shell.TryRestoreDraft()) OpenSample(shell);
                 }
 
                 // 轮询其它进程转交过来的文件（双击 .md 时用）
@@ -431,7 +437,8 @@ namespace DeniaMd.Shell
 
         /// <summary>启动文档：命令行参数里的 .md 路径优先，否则打开内置示例。</summary>
         /// <summary>命令行里的全部 .md 参数；一个都没有时回退到内置示例。</summary>
-        private static List<string> ResolveStartupDocuments()
+        /// <summary>只取命令行 / 文件关联传进来的文档，不含示例兜底（判断「用户指定了文件」用它）。</summary>
+        private static List<string> ResolveCommandLineDocuments()
         {
             var paths = new List<string>();
 
@@ -453,11 +460,24 @@ namespace DeniaMd.Shell
                 // 参数解析失败不影响启动
             }
 
+            return paths;
+        }
+
+        private static List<string> ResolveStartupDocuments()
+        {
+            var paths = ResolveCommandLineDocuments();
             if (paths.Count > 0) return paths;
 
             var sample = Path.Combine(Application.streamingAssetsPath, SampleRelativePath);
             if (File.Exists(sample)) paths.Add(sample);
             return paths;
+        }
+
+        /// <summary>首次启动（既没有会话也没有草稿）时打开内置示例。</summary>
+        private static void OpenSample(AppShell shell)
+        {
+            var sample = Path.Combine(Application.streamingAssetsPath, SampleRelativePath);
+            if (File.Exists(sample)) shell.OpenDocument(sample);
         }
     }
 }

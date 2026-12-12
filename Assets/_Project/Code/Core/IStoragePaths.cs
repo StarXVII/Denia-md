@@ -32,6 +32,7 @@ namespace DeniaMd.Core
 
         public const string SettingsFile = "settings.json";
         public const string SessionFile = "session.json";
+        public const string RecentFile = "recent.json";
         public const string SkinsFolder = "skins";
         public const string LogsFolder = "logs";
     }

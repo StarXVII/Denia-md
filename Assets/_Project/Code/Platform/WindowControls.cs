@@ -30,6 +30,64 @@ namespace DeniaMd.Platform
         private static bool Available =>
             !Application.isEditor && Application.platform == RuntimePlatform.WindowsPlayer;
 
+        /// <summary>窗口矩形（屏幕像素）。会话恢复用它记位置，不掺 Unity 的 Screen 尺寸。</summary>
+        public struct WindowRect
+        {
+            public int X;
+            public int Y;
+            public int Width;
+            public int Height;
+            public bool IsValid => Width > 0 && Height > 0;
+        }
+
+        /// <summary>取本进程窗口句柄；编辑器或非 Windows 返回 false。</summary>
+        public static bool TryGetHandle(out IntPtr hwnd)
+        {
+            hwnd = IntPtr.Zero;
+            if (!Available) return false;
+
+            hwnd = Hwnd();
+            return hwnd != IntPtr.Zero;
+        }
+
+        public static bool TryGetRect(out WindowRect rect)
+        {
+            rect = default;
+            if (!TryGetHandle(out var hwnd)) return false;
+
+            if (!GetWindowRect(hwnd, out var native)) return false;
+            rect = new WindowRect
+            {
+                X = native.Left,
+                Y = native.Top,
+                Width = native.Right - native.Left,
+                Height = native.Bottom - native.Top,
+            };
+            return rect.IsValid;
+        }
+
+        /// <summary>把窗口摆到指定矩形（尺寸与位置一起给，避免与 Unity 的尺寸管理打架）。</summary>
+        public static bool TrySetRect(int x, int y, int width, int height)
+        {
+            if (!TryGetHandle(out var hwnd)) return false;
+            if (width <= 0 || height <= 0) return false;
+
+            return SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height,
+                SwpNoZOrder | SwpNoActivate);
+        }
+
+        public static bool IsMaximized()
+        {
+            if (!TryGetHandle(out var hwnd)) return false;
+            return IsZoomed(hwnd);
+        }
+
+        public static void SetMaximized(bool maximized)
+        {
+            if (!TryGetHandle(out var hwnd)) return;
+            ShowWindow(hwnd, maximized ? SwMaximize : SwRestore);
+        }
+
         /// <summary>
         /// 去掉标题栏与边框绘制，保留 WS_THICKFRAME（拖边缩放、贴边分屏、最大化不压任务栏）
         /// 与 WS_SYSMENU（Alt+F4、任务栏菜单）。
@@ -110,10 +168,22 @@ namespace DeniaMd.Platform
 
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        private const uint SwpNoActivate = 0x0010;
+
         [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);

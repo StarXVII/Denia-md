@@ -70,7 +70,9 @@ namespace DeniaMd.Shell
             set { }
         }
         private MarkdownRenderResult _rendered;
-        private readonly List<string> _recent = new List<string>();
+
+        /// <summary>最近打开（T4-03）：条目自带标题/时间/进度，重启后从 recent.json 恢复。</summary>
+        private readonly List<Document.RecentEntry> _recent = new List<Document.RecentEntry>();
 
         // ---- 引用 ----
         private VisualElement _content;
@@ -128,6 +130,15 @@ namespace DeniaMd.Shell
 
         private EditorUI.FindReplaceBar _findBar;
         private Document.DraftStore _draft;
+
+        /// <summary>最近打开列表的仓库（T4-03）。没有存储目录时为 null，内存里照常工作。</summary>
+        private Document.RecentStore _recentStore;
+
+        /// <summary>会话仓库（T4-08）：窗口、布局、开着的文档与各自滚动位置。</summary>
+        private Document.SessionStore _sessionStore;
+
+        /// <summary>拖拽入窗——由 ShellBootstrap 决定是否装好（T4-01）。</summary>
+        private bool _fileDropReady;
         private DateTime _lastEditUtc = DateTime.UtcNow;
         private string _lastDraftText;
         private VisualElement _profileRow;
@@ -236,9 +247,24 @@ namespace DeniaMd.Shell
 
             // 自动保存草稿：放缓存目录，崩溃/强杀后下次启动能捞回来
             if (Core.Services.HasStorage)
+            {
                 _draft = new Document.DraftStore(Core.Services.Storage.CacheDir);
+                _recentStore = new Document.RecentStore(Core.Services.Storage.ConfigDir);
+                _sessionStore = new Document.SessionStore(Core.Services.Storage.ConfigDir);
+                _recent.AddRange(_recentStore.Load());
+            }
+
             _root.schedule.Execute(AutoSaveTick).Every(1000);
 
+            // 外部改动（T4-05）：watcher 回调只置位，统一在主线程这里处理
+            _root.schedule.Execute(PollExternalChanges).Every(700);
+            // 拖进窗口的文件（T4-01）
+            _root.schedule.Execute(PollDroppedFiles).Every(200);
+            // 会话（T4-08）每 5s 落一次盘，强杀也能大致回到原位
+            _root.schedule.Execute(SaveSession).Every(5000);
+
+            Application.focusChanged += OnApplicationFocusChanged;
+            Application.quitting += OnApplicationQuitting;
         }
 
         // ==================== 标题栏 ====================
@@ -2098,13 +2124,22 @@ namespace DeniaMd.Shell
                     return true;
                 }
 
-                var text = TextFileReader.ReadAllText(path, out var encoding);
+                // 一律经 IDocumentSource 读：路径只是桌面端的一种实现
+                var source = new Platform.FileDocumentSource(path);
+                string text;
+                Encoding encoding;
+                using (var stream = source.OpenRead())
+                    text = Document.TextFileReader.ReadAll(stream, null, out encoding);
 
                 // 先把当前标签的滚动位置存下来，切回来才能回到原处
                 RememberScroll();
 
                 var tab = new Document.DocumentTab();
                 tab.Model.Load(path, text, encoding);
+                tab.BindSource(source);
+                // watcher 在后台线程回调，这里只置位，主线程轮询时再动 UI
+                source.Changed += _ => tab.NoteExternalChange();
+
                 _tabs.Add(tab);
                 _activeTab = _tabs.Count - 1;
 
@@ -2112,9 +2147,10 @@ namespace DeniaMd.Shell
                 _editor.Text = text;
                 _editor.SetCursor(0);
 
-                PushRecent(path);
+                PushRecent(path, tab.Title);
                 RebuildFileList();
                 RenderDocument();
+                SaveSession();
 
                 SecureLog.Info($"[Shell] 打开文档 {path}（{encoding.WebName}，{text.Length} 字符，共 {_tabs.Count} 个标签）");
                 return true;
@@ -2184,6 +2220,10 @@ namespace DeniaMd.Shell
 
             if (keepDraft) SaveDraft(tab);
             else _draft?.Clear(tab.Path);
+
+            // 关掉就把 watcher 也放掉，否则标签关了还在监听得不到处理
+            tab.Source?.Dispose();
+            tab.Source = null;
 
             _tabs.RemoveAt(index);
 
@@ -2625,12 +2665,26 @@ namespace DeniaMd.Shell
 
             try
             {
-                TextFileReader.WriteAllText(target, _model.Text, _model.Encoding);
+                // 写到新位置：用的是一次性文档源，写完就放掉 watcher
+                var targetSource = new Platform.FileDocumentSource(target, watch: false);
+                using (var stream = targetSource.OpenWrite())
+                    Document.TextFileReader.WriteAll(stream, _model.Text, _model.Encoding);
+                targetSource.Dispose();
 
                 // 切到新文件：Load 会重置撤销栈，语义上正确（换文件了）
                 var previous = _currentPath;
+                var tab = Active;
+                tab?.Source?.Dispose();
+                if (tab != null) tab.Source = null;
+
                 _currentPath = target;
                 _model.Load(target, _model.Text, _model.Encoding);
+                if (tab != null)
+                {
+                    EnsureSource(tab);          // 重新挂到新路径上监听
+                    tab.MarkSavedToDisk();
+                }
+
                 _draft?.Clear(target);
                 if (!string.IsNullOrEmpty(previous)) _draft?.Clear(previous);
                 _lastDraftText = null;
@@ -2638,10 +2692,11 @@ namespace DeniaMd.Shell
                 if (_windowTitle != null)
                     _windowTitle.text = Path.GetFileName(target) + " - " + AppInfo.DisplayName;
 
-                PushRecent(target);
+                PushRecent(target, tab?.Title);
                 RebuildFileList();
                 UpdateTitle();
                 UpdateStatus();
+                SaveSession();
                 Notify("已另存为 " + Path.GetFileName(target));
             }
             catch (Exception e)
@@ -2689,42 +2744,39 @@ namespace DeniaMd.Shell
                 return false;
             }
 
-            var encoding = _model.Encoding;
-            if (!string.IsNullOrEmpty(record.encodingName))
-            {
-                try { encoding = Encoding.GetEncoding(record.encodingName); }
-                catch { /* 编码名不认识就用默认 */ }
-            }
-
             var path = record.originalPath ?? string.Empty;
-            _currentPath = path;
-            _currentEncoding = encoding;
+            var encoding = ResolveEncoding(record.encodingName);
 
             // 先按磁盘现状铺底（决定「脏」的基线），再把草稿顶上去 —— 这样标题的 ● 是亮的，
             // 用户一眼能看出「这些内容还没保存」
             var onDisk = string.Empty;
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
             {
-                try { onDisk = TextFileReader.ReadAllText(path, out _); }
+                try
+                {
+                    using (var source = new FileDocumentSource(path, watch: false))
+                    using (var stream = source.OpenRead())
+                        onDisk = Document.TextFileReader.ReadAll(stream, encoding, out _);
+                }
                 catch { /* 读不出来就当空文件，草稿照样恢复 */ }
             }
 
-            _model.Load(path, onDisk, encoding);
-            _model.SetText(record.text, record.cursor, coalesce: false);
-
-            _currentText = record.text;
-            _lastDraftText = record.text;
-            _lastEditUtc = DateTime.UtcNow;
+            // 多标签之后必须落成一个真标签：否则 _model 指向的是兜底模型，
+            // 侧栏没有条目、Ctrl+S 也认不出路径
+            var tab = new Document.DocumentTab();
+            tab.Model.Load(path, onDisk, encoding);
+            tab.Model.SetText(record.text, record.cursor, coalesce: false);
+            _tabs.Add(tab);
+            _activeTab = _tabs.Count - 1;
+            EnsureSource(tab);
 
             _editor.Text = record.text;
             _editor.SetCursor(record.cursor);
 
-            if (_windowTitle != null)
-            {
-                var name = string.IsNullOrEmpty(path) ? "未命名" : Path.GetFileName(path);
-                _windowTitle.text = name + " - " + AppInfo.DisplayName;
-            }
+            _lastDraftText = record.text;
+            _lastEditUtc = DateTime.UtcNow;
 
+            RebuildFileList();
             RenderDocument();
             UpdateTitle();
             UpdateStatus();
@@ -2732,6 +2784,400 @@ namespace DeniaMd.Shell
             SecureLog.Info($"[Draft] 已恢复草稿（{record.text.Length} 字符，原文件 {path}）");
             Notify("已恢复上次未保存的内容");
             return true;
+        }
+
+        /// <summary>编码名 → Encoding；不认识就退回 UTF-8（无 BOM）。</summary>
+        private static Encoding ResolveEncoding(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return new UTF8Encoding(false);
+
+            try { return Encoding.GetEncoding(name); }
+            catch { return new UTF8Encoding(false); }
+        }
+
+        // ==================== 文档源与外部变更（T4-05） ====================
+
+        /// <summary>给标签挂上带监听的文档源；已挂过就复用，没有路径返回 null。</summary>
+        private IDocumentSource EnsureSource(Document.DocumentTab tab)
+        {
+            if (tab == null || string.IsNullOrEmpty(tab.Path)) return null;
+            if (tab.Source != null) return tab.Source;
+
+            var source = new FileDocumentSource(tab.Path);
+            // 回调在后台线程：只置位，绝不碰 VisualElement
+            source.Changed += _ => tab.NoteExternalChange();
+            tab.BindSource(source);
+            return source;
+        }
+
+        /// <summary>
+        /// 700ms 一次的巡检：watcher 报过，或者磁盘指纹变了，就处理。
+        /// 指纹比对是兜底 —— macOS FSEvents 会丢事件、Linux inotify 有 watch 上限。
+        /// </summary>
+        private void PollExternalChanges()
+        {
+            if (_tabs.Count == 0) return;
+
+            foreach (var tab in _tabs)
+            {
+                if (tab.Source == null || string.IsNullOrEmpty(tab.Path)) continue;
+
+                var flagged = tab.TakeExternalChange();
+                var stamp = Document.DocumentTab.StampOf(tab.Path);
+
+                if (!flagged && stamp == tab.DiskStamp) continue;
+
+                HandleExternalChange(tab, stamp);
+            }
+        }
+
+        private void HandleExternalChange(Document.DocumentTab tab, long stamp)
+        {
+            if (stamp == 0)
+            {
+                // 文件没了：保留内容，只提示一次
+                if (tab.DiskStamp != 0)
+                {
+                    tab.DiskStamp = 0;
+                    Notify($"{tab.Title} 已在磁盘上被删除，编辑内容仍保留");
+                }
+                return;
+            }
+
+            tab.DiskStamp = stamp;
+
+            if (tab.IsDirty)
+            {
+                // 有未保存内容 → 绝不覆盖，提示用户自己决定
+                Notify($"{tab.Title} 被外部修改，你的未保存内容已保留");
+                return;
+            }
+
+            try
+            {
+                var isActive = tab == Active;
+                var scroll = isActive && _previewScroll != null ? _previewScroll.scrollOffset.y : tab.ScrollY;
+
+                using (var stream = tab.Source.OpenRead())
+                {
+                    var text = Document.TextFileReader.ReadAll(stream, null, out var encoding);
+                    tab.Model.Load(tab.Path, text, encoding);
+                }
+
+                // 重载后再对一次指纹：写入方可能还没关闭文件，mtime 会再变一次
+                tab.DiskStamp = Document.DocumentTab.StampOf(tab.Path);
+
+                if (isActive)
+                {
+                    _editor.Text = tab.Model.Text;
+                    _editor.SetCursor(tab.Model.Cursor);
+                    RenderDocument();
+                    if (scroll > 0f && _previewScroll != null)
+                        _previewScroll.schedule
+                            .Execute(() => _previewScroll.scrollOffset = new Vector2(0, scroll))
+                            .ExecuteLater(0);
+                }
+
+                RebuildFileList();
+                UpdateTitle();
+                UpdateStatus();
+                SecureLog.Info($"[Watch] 外部修改已重载: {tab.Path}");
+                Notify($"{tab.Title} 已更新（外部修改）");
+            }
+            catch (Exception e)
+            {
+                SecureLog.Warn("[Watch] 重载外部修改失败: " + e.Message);
+            }
+        }
+
+        /// <summary>窗口重新获得焦点时补一次指纹校验（watcher 漏事件时唯一的兜底）。</summary>
+        private void OnApplicationFocusChanged(bool focused)
+        {
+            if (!focused) return;
+
+            // 刚切回来文件可能还在写，稍等一下再比
+            _root.schedule.Execute(PollExternalChanges).ExecuteLater(400);
+            _root.schedule.Execute(PollDroppedFiles).ExecuteLater(50);
+        }
+
+        // ==================== 拖拽入窗（T4-01） ====================
+
+        /// <summary>由启动流程调用：Windows 上装好 WM_DROPFILES 钩子。</summary>
+        public void EnableFileDrop()
+        {
+            _fileDropReady = FileDrop.Install();
+            SecureLog.Info(_fileDropReady ? "[Drop] 拖拽入窗已启用" : "[Drop] 拖拽入窗不可用（平台不支持或装钩子失败）");
+        }
+
+        private void PollDroppedFiles()
+        {
+            if (!_fileDropReady) return;
+
+            var paths = FileDrop.TakePending();
+            if (paths == null || paths.Count == 0) return;
+
+            AcceptDroppedPaths(paths);
+        }
+
+        /// <summary>
+        /// 处理拖进来的路径：目录展开成其中的 Markdown，文件按扩展名过滤。
+        /// 一次最多开 12 个标签，避免手滑拖进一个几百文件的目录。
+        /// </summary>
+        public void AcceptDroppedPaths(IEnumerable<string> paths)
+        {
+            if (paths == null) return;
+
+            var files = new List<string>();
+            foreach (var raw in paths)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+
+                try
+                {
+                    if (Directory.Exists(raw))
+                    {
+                        foreach (var file in MarkdownFileScanner.Scan(raw))
+                            if (files.Count < 12) files.Add(file);
+                    }
+                    else if (MarkdownFileScanner.IsMarkdownFile(raw))
+                    {
+                        files.Add(raw);
+                    }
+                }
+                catch (Exception e)
+                {
+                    SecureLog.Warn("[Drop] 处理拖入路径失败: " + e.Message);
+                }
+
+                if (files.Count >= 12) break;
+            }
+
+            if (files.Count == 0)
+            {
+                Notify("拖入的文件里没有 Markdown 文档");
+                return;
+            }
+
+            var opened = 0;
+            foreach (var file in files)
+                if (OpenDocument(file)) opened++;
+
+            if (opened > 0) Notify($"已打开拖入的 {opened} 个文档");
+        }
+
+        // ==================== 最近打开（T4-03） ====================
+
+        private void PushRecent(string path, string title = null)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+
+            Document.RecentStore.Touch(_recent, path, title, DateTime.UtcNow.Ticks);
+            SaveRecent();
+        }
+
+        private void SaveRecent()
+        {
+            UpdateRecentProgress();
+            _recentStore?.Save(_recent);
+        }
+
+        /// <summary>把当前阅读进度写回最近列表（0–1）。</summary>
+        private void UpdateRecentProgress()
+        {
+            if (_recent.Count == 0 || _previewScroll == null || string.IsNullOrEmpty(_currentPath)) return;
+
+            var view = _previewScroll.contentViewport.layout.height;
+            var content = _previewScroll.contentContainer.layout.height;
+            var max = content - view;
+            var ratio = max > 1f ? Mathf.Clamp01(_previewScroll.scrollOffset.y / max) : 0f;
+
+            Document.RecentStore.SetProgress(_recent, _currentPath, ratio);
+        }
+
+        // ==================== 会话恢复（T4-08） ====================
+
+        /// <summary>
+        /// 写会话快照。切标签、开关文档、退出、以及每 5s 都会调一次，
+        /// 所以这里必须足够便宜（没有做任何 IO 之外的重复计算）。
+        /// </summary>
+        public void SaveSession()
+        {
+            if (_sessionStore == null) return;
+
+            RememberScroll();
+            UpdateRecentProgress();
+
+            var record = new Document.SessionRecord
+            {
+                leftBarWidth = _leftWidth,
+                mode = (int)_mode,
+                zoom = _zoom,
+                activeIndex = 0,
+            };
+
+            // 窗口
+            if (WindowControls.TryGetRect(out var rect))
+            {
+                record.maximized = WindowControls.IsMaximized();
+                record.windowX = rect.X;
+                record.windowY = rect.Y;
+                record.windowWidth = rect.Width;
+                record.windowHeight = rect.Height;
+            }
+
+            // 只记有路径的标签：未命名的草稿由 DraftStore 负责
+            var paths = new List<string>();
+            var scrolls = new List<float>();
+            for (var i = 0; i < _tabs.Count; i++)
+            {
+                var tab = _tabs[i];
+                if (string.IsNullOrEmpty(tab.Path)) continue;
+
+                if (i == _activeTab) record.activeIndex = paths.Count;
+                paths.Add(tab.Path);
+                scrolls.Add(tab.ScrollY);
+            }
+
+            record.paths = paths.ToArray();
+            record.scrolls = scrolls.ToArray();
+
+            _sessionStore.Save(record);
+        }
+
+        /// <summary>
+        /// 按上次会话恢复：窗口、左栏宽度、缩放、开着的文档、激活项、滚动位置、模式。
+        /// 一个文档都恢复不出来就返回 false，交给启动流程走兜底路径。
+        /// </summary>
+        public bool TryRestoreSession()
+        {
+            var record = _sessionStore?.Load();
+            if (record == null) return false;
+
+            ApplySessionWindow(record);
+            ApplySessionLayout(record);
+
+            var restored = 0;
+            for (var i = 0; i < record.paths.Length; i++)
+            {
+                var path = record.paths[i];
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+                if (!OpenDocument(path)) continue;
+
+                var tab = _tabs[_tabs.Count - 1];
+                if (i < record.scrolls.Length) tab.ScrollY = record.scrolls[i];
+
+                // 这个文档上次有未保存内容 → 顶回草稿（标题的 ● 会亮）
+                ApplyDraftToTab(tab);
+                restored++;
+            }
+
+            if (restored == 0)
+            {
+                // 记录里的文件全没了：清掉会话，别每次启动都白跑一遍
+                _sessionStore?.Clear();
+                SecureLog.Info("[Session] 上次的文档都不在了，按无会话处理");
+                return false;
+            }
+
+            if (record.activeIndex > 0 && record.activeIndex < _tabs.Count)
+                SwitchToTab(record.activeIndex);
+
+            var active = Active;
+            if (active != null && active.ScrollY > 0f && _previewScroll != null)
+            {
+                var y = active.ScrollY;
+                _previewScroll.schedule
+                    .Execute(() => _previewScroll.scrollOffset = new Vector2(0, y))
+                    .ExecuteLater(0);
+            }
+
+            if (record.mode >= 0 && record.mode <= 2) _modeSwitch?.Select(record.mode);
+
+            RebuildFileList();
+            UpdateTitle();
+            UpdateStatus();
+
+            SecureLog.Info($"[Session] 已恢复 {restored} 个文档，激活第 {record.activeIndex + 1} 个，模式 {record.mode}");
+            return true;
+        }
+
+        private void ApplySessionWindow(Document.SessionRecord record)
+        {
+            if (record.windowWidth <= 0 || record.windowHeight <= 0) return;
+
+            // 拔掉副屏后不能把窗口恢复到看不见的地方
+            var displays = new List<DisplayInfo>();
+            Screen.GetDisplayLayout(displays);
+            if (displays.Count == 0) return;
+
+            var onScreen = Document.SessionStore.IsOnScreen(
+                record.windowX, record.windowY, record.windowWidth, record.windowHeight,
+                displays.Count, i =>
+                {
+                    var area = displays[i].workArea;   // 工作区已扣掉任务栏
+                    return (area.x, area.y, area.width, area.height);
+                });
+
+            if (!onScreen)
+            {
+                SecureLog.Info("[Session] 上次的窗口位置已不在任何屏幕内，保持默认");
+                return;
+            }
+
+            WindowControls.TrySetRect(record.windowX, record.windowY, record.windowWidth, record.windowHeight);
+            if (record.maximized) _root.schedule.Execute(() => WindowControls.SetMaximized(true)).ExecuteLater(80);
+        }
+
+        /// <summary>设置左栏宽度（会话恢复用），夹在允许范围内。</summary>
+        private void SetLeftBarWidth(float width)
+        {
+            _leftWidth = Mathf.Clamp(width, LeftBarMin, LeftBarMax);
+            if (_leftBar == null) return;
+
+            _leftBar.style.width = _leftWidth;
+            _leftBar.style.minWidth = _leftWidth;
+        }
+
+        private void ApplySessionLayout(Document.SessionRecord record)
+        {
+            if (record.leftBarWidth >= LeftBarMin && record.leftBarWidth <= LeftBarMax)
+                SetLeftBarWidth(record.leftBarWidth);
+
+            if (record.zoom > 0.4f && record.zoom < 3f) SetZoom(record.zoom);
+        }
+
+        /// <summary>把某个标签的草稿顶上去（不动激活项也没问题，切回来自然会显示）。</summary>
+        private bool ApplyDraftToTab(Document.DocumentTab tab)
+        {
+            if (tab == null || _draft == null || string.IsNullOrEmpty(tab.Path)) return false;
+
+            var record = _draft.TryLoad(tab.Path);
+            if (record == null || Document.DraftStore.IsStale(record)) return false;
+
+            tab.Model.SetText(record.text, record.cursor, coalesce: false);
+            if (tab == Active)
+            {
+                _editor.Text = record.text;
+                _editor.SetCursor(record.cursor);
+                RenderDocument();
+            }
+
+            _lastDraftText = record.text;
+            SecureLog.Info($"[Draft] 标签 {tab.Title} 恢复未保存内容（{record.text.Length} 字符）");
+            return true;
+        }
+
+        private void OnApplicationQuitting()
+        {
+            // 未保存的内容先落草稿，再记会话 —— 顺序不能反，否则恢复的是旧内容
+            foreach (var tab in _tabs)
+                if (tab.IsDirty) SaveDraft(tab);
+
+            SaveRecent();
+            SaveSession();
+
+            foreach (var tab in _tabs) tab.Source?.Dispose();
+            FileDrop.Uninstall();
         }
 
         private void Save()
@@ -2744,8 +3190,13 @@ namespace DeniaMd.Shell
 
             try
             {
-                TextFileReader.WriteAllText(_currentPath, _model.Text, _model.Encoding);
+                var tab = Active;
+                var source = EnsureSource(tab);
+                using (var stream = source.OpenWrite())
+                    Document.TextFileReader.WriteAll(stream, _model.Text, _model.Encoding);
+
                 _model.MarkSaved();
+                tab?.MarkSavedToDisk();     // 自己写的：把指纹对齐，别让 watcher 当成外部修改
                 _draft?.Clear(_currentPath);
                 _lastDraftText = null;
                 UpdateTitle();
@@ -3080,12 +3531,13 @@ namespace DeniaMd.Shell
             for (var i = 0; i < _tabs.Count; i++) _recentHost.Add(TabRow(i));
 
             var history = 0;
-            foreach (var path in _recent)
+            foreach (var entry in _recent)
             {
                 if (history >= 8) break;
-                if (_tabs.Exists(t => t.Matches(path))) continue;   // 已开的不重复列出
+                if (entry == null || string.IsNullOrEmpty(entry.path)) continue;
+                if (_tabs.Exists(t => t.Matches(entry.path))) continue;   // 已开的不重复列出
 
-                _recentHost.Add(FileRow(path, true));
+                _recentHost.Add(FileRow(entry.path, true, Document.RecentStore.Describe(entry)));
                 history++;
             }
 
@@ -3213,7 +3665,7 @@ namespace DeniaMd.Shell
             return row;
         }
 
-        private VisualElement FileRow(string path, bool withDot)
+        private VisualElement FileRow(string path, bool withDot, string tip = null)
         {
             var row = Ui.Row();
             row.style.paddingTop = 4;
@@ -3224,6 +3676,18 @@ namespace DeniaMd.Shell
             row.AddToClassList("mm-listitem");
             if (string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
                 row.AddToClassList("mm-listitem--active");
+
+            // 失效项灰显（T4-03）：文件被删/改名后仍然留在列表里，但一眼看得出点不动
+            var missing = !File.Exists(path);
+            if (missing)
+            {
+                row.style.opacity = 0.45f;
+                row.tooltip = path + "\n（文件已不存在）";
+            }
+            else
+            {
+                row.tooltip = string.IsNullOrEmpty(tip) ? path : path + "\n" + tip;
+            }
 
             if (withDot)
             {
@@ -3259,7 +3723,6 @@ namespace DeniaMd.Shell
             name.style.fontSize = T.BodySize - 1;
             row.Add(name);
 
-            row.tooltip = path;
             row.RegisterCallback<ClickEvent>(_ => OpenDocument(path));
             SkinBinder.Bind(row, T);
             return row;
@@ -3277,13 +3740,6 @@ namespace DeniaMd.Shell
                     ? DisplayStyle.Flex
                     : DisplayStyle.None;
             }
-        }
-
-        private void PushRecent(string path)
-        {
-            _recent.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
-            _recent.Insert(0, path);
-            if (_recent.Count > 20) _recent.RemoveRange(20, _recent.Count - 20);
         }
 
         // ==================== 状态栏与进度 ====================

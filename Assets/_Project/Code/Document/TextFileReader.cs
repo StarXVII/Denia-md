@@ -65,7 +65,25 @@ namespace DeniaMd.Document
         {
             if (string.IsNullOrEmpty(path)) throw new ArgumentException("路径为空", nameof(path));
 
-            var bytes = File.ReadAllBytes(path);
+            using (var stream = File.OpenRead(path))
+                return ReadAll(stream, forcedEncoding, out detected);
+        }
+
+        /// <summary>
+        /// 从文档源读文本。T4-01 的硬性纪律：业务代码不许直接 <c>File.ReadAllText</c>，
+        /// 统一经 <c>IDocumentSource.OpenRead()</c> 拿流再交给这里。
+        /// </summary>
+        public static string ReadAll(Stream stream, Encoding forcedEncoding, out Encoding detected)
+        {
+            if (stream == null) throw new ArgumentNullException(nameof(stream));
+
+            byte[] bytes;
+            using (var buffer = new MemoryStream())
+            {
+                stream.CopyTo(buffer);
+                bytes = buffer.ToArray();
+            }
+
             if (bytes.Length > MaxBytes)
                 throw new IOException($"文件超过 {MaxBytes / 1024 / 1024}MB，暂不支持");
 
@@ -154,6 +172,20 @@ namespace DeniaMd.Document
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(path, text, encoding);
+        }
+
+        /// <summary>
+        /// 写回文档源。与 <see cref="ReadAll"/> 对称：业务代码一律经
+        /// <c>IDocumentSource.OpenWrite()</c>，不直接碰 File。
+        /// </summary>
+        public static void WriteAll(Stream stream, string text, Encoding encoding = null)
+        {
+            if (stream == null) throw new ArgumentNullException(nameof(stream));
+
+            encoding ??= new UTF8Encoding(false);
+            var bytes = encoding.GetBytes(text ?? string.Empty);
+            stream.Write(bytes, 0, bytes.Length);
+            stream.Flush();
         }
     }
 }
