@@ -14,6 +14,7 @@
 | `slice_window_controls_assets.py` | 窗口控制按钮 | `Resources/UI/window/` | 6 |
 | `slice_context_menu_assets.py` | 右键菜单 | `Resources/UI/menu/` | 18 |
 | `slice_search_bar_assets.py` | 搜索栏 | `Resources/UI/search/` | 16 |
+| `slice_dedup_assets.py` | 去重素材（图标/按钮/面板） | `Resources/UI/base/` | 44 |
 
 ## 怎么跑
 
@@ -296,3 +297,36 @@ Denia 那一列最高块是 681-714（标签），剩余 730-756（版本号）�
 
 最终按行号硬截到 1608（`hard_y1`），代价是丢掉了最后 28px 的极淡投影尾巴。
 需要完整投影时叠 `search_bar_outer_shadow` 即可。
+
+
+---
+
+## 第九张表：去重素材（`slice_dedup_assets.py`）
+
+产物在 `Assets/_Project/Resources/UI/base/`，44 个，是**全应用的基础素材集**：
+
+| 组 | 数量 | 文件 |
+|---|---|---|
+| 图标 A | 14 | icon_settings / close / user / palette / edit / folder / info / swap / camera / tag / pen_nib / pencil，deco_sparkles_dark / pink |
+| 图标 B | 15 | icon_image / typography_aa / minus / plus / lightning / sort_list / timer / book / indent / file / rocket / history / code_file / certificate / plugin |
+| 角色 | 2 | avatar_chibi_circle（150²）/ char_chibi_bust（180×144） |
+| 按钮本体 | 7 | btn_pink_sparkles / btn_pill_pink_xs·sm·md / btn_pill_gray_flat / btn_pill_magenta_active / btn_pill_cream_outlined |
+| 分隔与容器 | 3 | panel_separator_dashed（1589×9）/ container_bar_slim（1590×142）/ container_bar_tall（1592×217） |
+| 面板三联 | 3 | panel_header_bg / _shadow / _with_shadow（约 500×410） |
+
+### 本表的差异
+
+- 同样**用 alpha 判前景**（RGBA 透明底，四角 RGB 是脏数据），不依赖 numpy/scipy
+- 图标 B 行有 18 个列段但要切成 15 个 —— 排序/计时/证书几个图标是多部件，
+  段内间隙只有 2~5px，靠「最大间隙切分」自动合并
+
+### 这张表的坑
+
+**三联面板底部的三行说明文字与面板阴影连成一条带。**
+
+「面板背景框 / 背景阴影 / 完整面板底盒带阴影」这三行文字就贴在面板下方，
+行带检测把它们和面板合并成了一整条（y=1692–2152）。
+
+之前的「只看整行跨度」在这里失效——三行文字横跨整个画面，跨度照样够。
+改用**整行点亮像素比例**：面板行占 54%~86%，文字行只有 19%~36%，
+按 45% 阈值切，面板止于 y=2106，文字全部排除。
