@@ -282,8 +282,14 @@ namespace DeniaMd.Shell
             {
                 foreach (var a in Environment.GetCommandLineArgs())
                 {
-                    if (!string.Equals(a, "-denia-settings", StringComparison.OrdinalIgnoreCase)) continue;
-                    shell.DebugOpenSettings();
+                    if (!a.StartsWith("-denia-settings", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    // 支持 -denia-settings=3 指定页签
+                    var tab = 0;
+                    var eq = a.IndexOf('=');
+                    if (eq > 0) int.TryParse(a.Substring(eq + 1), out tab);
+
+                    shell.DebugOpenSettings(tab);
                     return;
                 }
             }

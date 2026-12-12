@@ -541,14 +541,22 @@ namespace DeniaMd.Shell
         public void DebugOpenMyPanel() => ToggleMyPanel();
 
         private VisualElement _settingsLayer;
+        private VisualElement _settingsBody;
+        private readonly List<Label> _settingsTabs = new List<Label>();
         private Label _assocStatusLabel;
+        private int _settingsTab;
+
+        private static readonly string[] SettingsTabNames = { "个人资料", "外观", "编辑器", "文件", "关于" };
 
         /// <summary>
         /// 设置面板。
         /// <para>
         /// 刻意**不用素材图**做底：菜单那套是「切好的背景图 + 烘死的文字」，
-        /// 一加条目就错位（帮助菜单就栽在这上面）。这里全部代码绘制，
-        /// 加多少条目都不会错位。
+        /// 一加条目就错位（帮助菜单就栽在这上面）。这里全部代码绘制。
+        /// </para>
+        /// <para>
+        /// 目前只有「文件 → 默认打开方式」是通的，其余条目先把架子搭好，
+        /// 按钮点了提示「还没接入」，功能逐步填。
         /// </para>
         /// </summary>
         private void OpenSettings()
@@ -564,11 +572,11 @@ namespace DeniaMd.Shell
             layer.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.34f);
             layer.style.alignItems = Align.Center;
             layer.style.justifyContent = Justify.Center;
-
             layer.RegisterCallback<ClickEvent>(_ => CloseSettings());
 
             var card = new VisualElement();
-            card.style.width = 460;
+            card.style.width = 560;
+            card.style.height = 560;
             card.style.paddingTop = T.SpacingL;
             card.style.paddingBottom = T.SpacingL;
             card.style.paddingLeft = T.SpacingL;
@@ -592,7 +600,7 @@ namespace DeniaMd.Shell
             // 标题行
             var header = Ui.Row();
             header.style.alignItems = Align.Center;
-            header.style.marginBottom = T.SpacingL;
+            header.style.marginBottom = T.SpacingM;
 
             var title = Ui.Text("设置", "mm-text--strong");
             title.style.fontSize = T.BodySize + 4;
@@ -607,55 +615,233 @@ namespace DeniaMd.Shell
             close.style.paddingRight = 8;
             close.RegisterCallback<ClickEvent>(_ => CloseSettings());
             header.Add(close);
-
             card.Add(header);
 
-            // ---- 文件关联 ----
-            card.Add(SectionTitle("文件关联"));
-            card.Add(SectionHint(".md 默认打开方式"));
+            card.Add(BuildSettingsTabBar());
 
-            _assocStatusLabel = Ui.Text(string.Empty, "mm-text--muted");
-            _assocStatusLabel.style.whiteSpace = WhiteSpace.Normal;
-            _assocStatusLabel.style.fontSize = T.BodySize - 1;
-            _assocStatusLabel.style.marginBottom = T.SpacingS;
-            card.Add(_assocStatusLabel);
+            // 内容区可滚动：条目会越加越多，固定高度必然被切
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.style.flexGrow = 1;
+            scroll.style.minHeight = 0;
+            scroll.style.marginTop = T.SpacingM;
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
 
-            var setDefault = new Button(() =>
-            {
-                var message = Platform.FileAssociation.StartSetup();
-                SecureLog.Info("[Assoc] " + message);
-                RefreshAssocStatus();
-                Notify(message);
-            })
-            { text = "设为默认" };
-
-            setDefault.style.height = 30;
-            setDefault.style.width = 96;
-            setDefault.style.alignSelf = Align.FlexStart;
-            setDefault.style.backgroundColor = T.Accent;
-            setDefault.style.color = Color.white;
-            setDefault.style.borderTopLeftRadius = 8;
-            setDefault.style.borderTopRightRadius = 8;
-            setDefault.style.borderBottomLeftRadius = 8;
-            setDefault.style.borderBottomRightRadius = 8;
-            setDefault.style.fontSize = T.BodySize - 1;
-            card.Add(setDefault);
-
-            var note = Ui.Text(
-                "Windows 不允许程序把自己静默设为默认，点完还需要在系统设置里选一次 Denia-md。",
-                "mm-text--muted");
-            note.style.whiteSpace = WhiteSpace.Normal;
-            note.style.fontSize = T.Caption;
-            note.style.marginTop = T.SpacingS;
-            note.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
-            card.Add(note);
+            _settingsBody = scroll.contentContainer;
+            _settingsBody.style.paddingRight = 4;
+            card.Add(scroll);
 
             layer.Add(card);
             _root.Add(layer);
             layer.BringToFront();
             _settingsLayer = layer;
 
+            SelectSettingsTab(0);
+        }
+
+        /// <summary>
+        /// 页签栏。
+        /// <para>
+        /// 高亮用页签**自身的下边框**，不用「一个绝对定位的指示条去追位置」——
+        /// 后者要等布局算完才能摆，时序一错就看不到（第一版就是这么丢的）。
+        /// </para>
+        /// </summary>
+        private VisualElement BuildSettingsTabBar()
+        {
+            _settingsTabs.Clear();
+
+            var bar = Ui.Column();
+            bar.style.flexShrink = 0;
+
+            var row = Ui.Row();
+            row.style.alignItems = Align.Center;
+
+            for (var i = 0; i < SettingsTabNames.Length; i++)
+            {
+                var index = i;
+                var tab = new Label(SettingsTabNames[i]);
+                tab.style.fontSize = T.BodySize - 1;
+                tab.style.marginRight = 20;
+                tab.style.paddingBottom = 6;
+                tab.style.borderBottomWidth = 2.5f;
+                tab.style.borderBottomColor = Color.clear;
+                tab.RegisterCallback<ClickEvent>(_ => SelectSettingsTab(index));
+                _settingsTabs.Add(tab);
+                row.Add(tab);
+            }
+
+            bar.Add(row);
+
+            // 整条细线：页签之间的分隔
+            var rail = new VisualElement();
+            rail.style.height = 1;
+            rail.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.08f);
+            bar.Add(rail);
+
+            return bar;
+        }
+
+        private void SelectSettingsTab(int index)
+        {
+            if (index < 0 || index >= SettingsTabNames.Length) return;
+            _settingsTab = index;
+
+            for (var i = 0; i < _settingsTabs.Count; i++)
+            {
+                var active = i == index;
+                _settingsTabs[i].style.color = active ? T.Accent : ColorUtil.WithAlpha(T.InkDark, 0.55f);
+                _settingsTabs[i].style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
+                _settingsTabs[i].style.borderBottomColor = active ? T.Accent : Color.clear;
+            }
+
+            _settingsBody.Clear();
+            _assocStatusLabel = null;
+
+            switch (index)
+            {
+                case 0: BuildProfilePage(); break;
+                case 1: BuildAppearancePage(); break;
+                case 2: BuildEditorPage(); break;
+                case 3: BuildFilePage(); break;
+                default: BuildAboutPage(); break;
+            }
+        }
+
+        // ==================== 各页 ====================
+
+        private void BuildProfilePage()
+        {
+            SettingsRow("头像", "点击更换，自动居中裁成方形", "更换", null);
+            SettingsRow("用户名", "显示在侧栏「我的」卡片与标题栏", "未命名", null);
+            SettingsRow("一句话签名", "卡片上的一行小字，可留空", "未设置", null);
+        }
+
+        private void BuildAppearancePage()
+        {
+            SettingsRow("皮肤", $"当前：{T.Meta?.name ?? "默认"}", "切换", null);
+            SettingsRow("背景图", "替换窗格底图，可调不透明度与蒙版", "跟随皮肤", null);
+            SettingsRow("正文区装饰图", "替换右侧立绘，随阅读进度上下平移", "跟随皮肤", null);
+            SettingsRow("正文字号", "80% – 150%", "100%", null);
+            SettingsRow("减少动效", "关掉切换与滚动的过渡动画", "关", null);
+        }
+
+        private void BuildEditorPage()
+        {
+            SettingsRow("行高", "正文行距倍率", "1.7", null);
+            SettingsRow("自动保存草稿间隔", "编辑停顿多久后写草稿", "30 秒", null);
+            SettingsRow("默认打开模式", "打开文档时进入阅读 / 编辑 / 分栏", "阅读", null);
+            SettingsRow("Tab 宽度", "制表符按几个空格显示", "4", null);
+        }
+
+        private void BuildFilePage()
+        {
+            // 唯一已接入的功能
+            var row = SettingsRow("默认打开方式", null, null, null);
+
+            _assocStatusLabel = Ui.Text(string.Empty, "mm-text--muted");
+            _assocStatusLabel.style.whiteSpace = WhiteSpace.Normal;
+            _assocStatusLabel.style.fontSize = T.Caption;
+            _assocStatusLabel.style.marginBottom = T.SpacingS;
+            row.Add(_assocStatusLabel);
+
+            var hint = Ui.Text("Windows 不允许程序把自己静默设为默认，点完还要在系统设置里选一次。",
+                "mm-text--caption");
+            hint.style.whiteSpace = WhiteSpace.Normal;
+            hint.style.fontSize = T.Caption;
+            hint.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
+            hint.style.marginBottom = T.SpacingS;
+            row.Add(hint);
+
+            var button = MakePill("设为默认", true, () =>
+            {
+                var message = Platform.FileAssociation.StartSetup();
+                SecureLog.Info("[Assoc] " + message);
+                RefreshAssocStatus();
+                Notify(message);
+            });
+            button.style.alignSelf = Align.FlexStart;
+            row.Add(button);
+
             RefreshAssocStatus();
+
+            SettingsRow("启动时", "上次打开的文档 / 空白 / 指定文件", "上次文档", null);
+            SettingsRow("最近打开条数", "侧栏历史记录最多显示几条", "8", null);
+            SettingsRow("默认编码", "打开与保存时使用的编码", "UTF-8", null);
+        }
+
+        private void BuildAboutPage()
+        {
+            SettingsRow("版本", $"{AppInfo.ProductName} {AppInfo.Version}", null, null);
+            SettingsRow("皮肤", T.Meta?.name ?? "默认", null, null);
+            SettingsRow("许可证", "MIT", null, null);
+            SettingsRow("第三方", "Markdig / Unity UI Toolkit", null, null);
+        }
+
+        // ==================== 行与控件 ====================
+
+        /// <summary>
+        /// 一条设置项。右侧 <paramref name="value"/> 是当前值的文字占位；
+        /// <paramref name="onClick"/> 为 null 时按「还没接入」处理。
+        /// </summary>
+        private VisualElement SettingsRow(string title, string description, string value, Action onClick)
+        {
+            var row = Ui.Column();
+            row.style.marginBottom = T.SpacingM;
+
+            var head = Ui.Row();
+            head.style.alignItems = Align.Center;
+
+            var label = Ui.Text(title, "mm-text--strong");
+            label.style.fontSize = T.BodySize - 1;
+            label.style.color = T.InkDark;
+            label.style.flexGrow = 1;
+            head.Add(label);
+
+            if (!string.IsNullOrEmpty(value))
+            {
+                var pill = MakePill(value, false, onClick ?? (() => Notify($"「{title}」还没接入")));
+                head.Add(pill);
+            }
+
+            row.Add(head);
+
+            if (!string.IsNullOrEmpty(description))
+            {
+                var desc = Ui.Text(description, "mm-text--caption");
+                desc.style.whiteSpace = WhiteSpace.Normal;
+                desc.style.fontSize = T.Caption;
+                desc.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
+                row.Add(desc);
+            }
+
+            _settingsBody.Add(row);
+            return row;
+        }
+
+        private Button MakePill(string text, bool primary, Action onClick)
+        {
+            var button = new Button(onClick) { text = text };
+            button.style.height = 26;
+            button.style.paddingLeft = T.SpacingM;
+            button.style.paddingRight = T.SpacingM;
+            button.style.borderTopLeftRadius = 8;
+            button.style.borderTopRightRadius = 8;
+            button.style.borderBottomLeftRadius = 8;
+            button.style.borderBottomRightRadius = 8;
+            button.style.fontSize = T.Caption;
+
+            if (primary)
+            {
+                button.style.backgroundColor = T.Accent;
+                button.style.color = Color.white;
+            }
+            else
+            {
+                button.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.06f);
+                button.style.color = ColorUtil.WithAlpha(T.InkDark, 0.75f);
+            }
+
+            return button;
         }
 
         private void RefreshAssocStatus()
@@ -669,29 +855,13 @@ namespace DeniaMd.Shell
                 : ColorUtil.WithAlpha(T.InkDark, 0.6f);
         }
 
-        private VisualElement SectionTitle(string text)
-        {
-            var label = Ui.Text(text, "mm-text--strong");
-            label.style.fontSize = T.BodySize;
-            label.style.color = T.InkDark;
-            label.style.marginBottom = 2;
-            return label;
-        }
-
-        private VisualElement SectionHint(string text)
-        {
-            var label = Ui.Text(text, "mm-text--caption");
-            label.style.fontSize = T.Caption;
-            label.style.color = ColorUtil.WithAlpha(T.InkDark, 0.55f);
-            label.style.marginBottom = T.SpacingS;
-            return label;
-        }
-
         private void CloseSettings()
         {
             if (_settingsLayer == null) return;
             _settingsLayer.RemoveFromHierarchy();
             _settingsLayer = null;
+            _settingsBody = null;
+            _settingsTabs.Clear();
             _assocStatusLabel = null;
         }
 
@@ -699,7 +869,11 @@ namespace DeniaMd.Shell
         /// 登记 .md 关联并打开系统设置页。
         /// </summary>
         /// <summary>调试用：直接打开设置面板，截图用。</summary>
-        public void DebugOpenSettings() => OpenSettings();
+        public void DebugOpenSettings(int tab = 0)
+        {
+            OpenSettings();
+            SelectSettingsTab(Mathf.Clamp(tab, 0, SettingsTabNames.Length - 1));
+        }
 
         /// <summary>调试用：把当前标签改脏再触发关闭，截弹窗用。</summary>
         public void DebugCloseActiveTab()
