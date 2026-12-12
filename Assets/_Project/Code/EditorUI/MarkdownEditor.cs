@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace DeniaMd.EditorUI
@@ -33,6 +34,9 @@ namespace DeniaMd.EditorUI
     {
         private readonly TextField _field;
 
+        /// <summary>命中行提示带：绝对定位铺在正文上，随内容一起滚动。</summary>
+        private readonly VisualElement _hitBand;
+
         public event Action<string> TextChanged;
 
         public MarkdownEditor()
@@ -55,6 +59,20 @@ namespace DeniaMd.EditorUI
             });
 
             Add(_field);
+
+            // 命中提示带：画在文字之上、不吃点击。查找跳转时用它标出「就在这一行」
+            _hitBand = new VisualElement { name = "mm-editor-hit", pickingMode = PickingMode.Ignore };
+            _hitBand.style.position = Position.Absolute;
+            _hitBand.style.left = 0;
+            _hitBand.style.right = 0;
+            _hitBand.style.top = 0;
+            _hitBand.style.height = 20;
+            _hitBand.style.display = DisplayStyle.None;
+            _hitBand.style.borderTopLeftRadius = 4;
+            _hitBand.style.borderTopRightRadius = 4;
+            _hitBand.style.borderBottomLeftRadius = 4;
+            _hitBand.style.borderBottomRightRadius = 4;
+            Add(_hitBand);
         }
 
         private static void ZeroBorder(VisualElement e)
@@ -104,6 +122,80 @@ namespace DeniaMd.EditorUI
             index = Math.Clamp(index, 0, max);
             selection.SelectRange(index, index);
         }
+
+        /// <summary>
+        /// 把命中位置亮出来：在命中所在行铺一条淡色提示带，返回该行相对内容顶部的 y
+        /// （算不出来时返回 -1）。
+        /// <para>
+        /// 编辑器外面还套着一层 ScrollView、TextField 自己是撑满高度的，
+        /// 所以「聚焦后自动滚到光标」在这是失效的 —— 位置在这里算，滚动交给宿主。
+        /// </para>
+        /// </summary>
+        public float RevealRange(int start, int length, Color color)
+        {
+            var text = Text;
+            var textElement = FindInputText();
+            if (textElement == null || text.Length == 0)
+            {
+                HideHitBand();
+                return -1f;
+            }
+
+            var pad = textElement.resolvedStyle;
+            var width = textElement.contentRect.width;
+            if (!(width > 1f))
+            {
+                HideHitBand();
+                return -1f;
+            }
+
+            // 行高：单行与两行的高度差，比自己乘系数靠谱
+            var lineHeight = MeasureHeight(textElement, "A\nA", width) - MeasureHeight(textElement, "A", width);
+            if (!(lineHeight > 1f)) lineHeight = pad.fontSize * 1.5f;
+
+            start = Math.Clamp(start, 0, text.Length);
+
+            // 命中行的位置 = 真实排版总高 − 从命中点起算的后半段高度。
+            // 用「真实高度」当锚点，测量误差只来自后半段这一处，不会像累加前缀那样越攒越多；
+            // 命中点落在行中间时，后半段的第一行会被算作一整行，正好抵掉这半行。
+            var suffix = text.Substring(start);
+            var top = textElement.contentRect.height - MeasureHeight(textElement, suffix, width);
+            // 后半段的第一行若是「半行」（命中点落在行中间），它不会被算进测量高度，
+            // 这里补掉这一行，提示带才落在命中行上而不是下一行
+            if (start > 0 && text[start - 1] != '\n') top -= lineHeight;
+
+            // 换到「本元素」的坐标系：_editor 与内部文本元素都在同一段滚动内容里，
+            // 世界坐标相减即本地偏移，不受滚动位置影响
+            top += textElement.worldBound.yMin - worldBound.yMin + pad.paddingTop;
+
+            _hitBand.style.display = DisplayStyle.Flex;
+            _hitBand.style.top = Mathf.Max(0f, top - 2f);
+            _hitBand.style.height = Mathf.Max(lineHeight, 8f) + 4f;
+            _hitBand.style.backgroundColor = color;
+            return top;
+        }
+
+        /// <summary>收起命中提示带（关掉查找条、清空查询词时用）。</summary>
+        public void HideHitBand()
+        {
+            if (_hitBand != null) _hitBand.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>取输入区那个 TextElement：TextField 内部还有一个隐藏的 label，
+        /// 它没有布局（宽高 NaN），按「有真实宽度」挑</summary>
+        private TextElement FindInputText()
+        {
+            foreach (var candidate in _field.Query<TextElement>().ToList())
+                if (!float.IsNaN(candidate.layout.width) && candidate.layout.width > 1f) return candidate;
+            return null;
+        }
+
+        /// <summary>
+        /// 按给定宽度测高。宽度模式必须是 AtMost —— Exactly 只定宽不折行，
+        /// 长段落测出来会比真实排版矮一截（差的那几段正好是折行的）。
+        /// </summary>
+        private static float MeasureHeight(TextElement element, string text, float width)
+            => element.MeasureTextSize(text, width, MeasureMode.AtMost, 0, MeasureMode.Undefined).y;
 
         /// <summary>对当前选区/光标应用一个 Markdown 格式。</summary>
         public void ApplyFormat(MarkdownFormat format)

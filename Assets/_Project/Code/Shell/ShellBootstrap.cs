@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using DeniaMd.Core;
@@ -56,8 +57,9 @@ namespace DeniaMd.Shell
                 var restored = shell.TryRestoreDraft();
                 if (!restored)
                 {
-                    var path = ResolveStartupDocument();
-                    if (!string.IsNullOrEmpty(path)) shell.OpenDocument(path);
+                    // 支持一次拖入/传入多个文件：每个都开成一个标签
+                    var paths = ResolveStartupDocuments();
+                    foreach (var path in paths) shell.OpenDocument(path);
                 }
 
                 ApplyStartupMode(shell);
@@ -343,8 +345,11 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>启动文档：命令行参数里的 .md 路径优先，否则打开内置示例。</summary>
-        private static string ResolveStartupDocument()
+        /// <summary>命令行里的全部 .md 参数；一个都没有时回退到内置示例。</summary>
+        private static List<string> ResolveStartupDocuments()
         {
+            var paths = new List<string>();
+
             try
             {
                 foreach (var arg in Environment.GetCommandLineArgs())
@@ -352,7 +357,10 @@ namespace DeniaMd.Shell
                     if (string.IsNullOrWhiteSpace(arg)) continue;
                     if (!arg.EndsWith(".md", StringComparison.OrdinalIgnoreCase) &&
                         !arg.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (File.Exists(arg)) return Path.GetFullPath(arg);
+                    if (!File.Exists(arg)) continue;
+
+                    var full = Path.GetFullPath(arg);
+                    if (!paths.Contains(full)) paths.Add(full);
                 }
             }
             catch
@@ -360,8 +368,11 @@ namespace DeniaMd.Shell
                 // 参数解析失败不影响启动
             }
 
+            if (paths.Count > 0) return paths;
+
             var sample = Path.Combine(Application.streamingAssetsPath, SampleRelativePath);
-            return File.Exists(sample) ? sample : null;
+            if (File.Exists(sample)) paths.Add(sample);
+            return paths;
         }
     }
 }

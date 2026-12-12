@@ -40,9 +40,35 @@ namespace DeniaMd.Shell
         private SkinTokens T => _theme.Tokens;
 
         // ---- 状态 ----
-        private string _currentPath;
-        private string _currentText = string.Empty;
-        private Encoding _currentEncoding = new UTF8Encoding(false);
+        // 多标签：真正的状态都在 DocumentTab 里，下面四个属性转发到「当前标签」，
+        // 这样原来的调用点（约 70 处）一行都不用改。
+        private readonly List<Document.DocumentTab> _tabs = new List<Document.DocumentTab>();
+        private int _activeTab = -1;
+
+        /// <summary>没有任何标签时的兜底模型，避免属性返回 null。</summary>
+        private readonly EditorModel _noTabModel = new EditorModel();
+
+        private Document.DocumentTab Active =>
+            _activeTab >= 0 && _activeTab < _tabs.Count ? _tabs[_activeTab] : null;
+
+        private string _currentPath
+        {
+            get => Active?.Model.FilePath ?? string.Empty;
+            set { if (Active != null) Active.Model.Rebind(value); }
+        }
+
+        private string _currentText
+        {
+            // 文本由 Model.SetText 维护；这里的赋值点后面都紧跟 SetText，写回是冗余的
+            get => Active?.Model.Text ?? string.Empty;
+            set { }
+        }
+
+        private Encoding _currentEncoding
+        {
+            get => Active?.Model.Encoding ?? new UTF8Encoding(false);
+            set { }
+        }
         private MarkdownRenderResult _rendered;
         private readonly List<string> _recent = new List<string>();
 
@@ -93,7 +119,7 @@ namespace DeniaMd.Shell
         private VisualElement _rightBar;
         private Ui.SegmentedControl _modeSwitch;
 
-        private readonly EditorModel _model = new EditorModel();
+        private EditorModel _model => Active?.Model ?? _noTabModel;
         private MarkdownEditor _editor;
         private VisualElement _editorPane;
         private ScrollView _previewScroll;
@@ -256,7 +282,7 @@ namespace DeniaMd.Shell
             {
                 new Ui.MenuEntry("撤销", Undo, artIcon: "UI/menu/icon_undo", artLabel: "UI/menu/label_undo"),
                 new Ui.MenuEntry("重做", Redo, artIcon: "UI/menu/icon_redo", artLabel: "UI/menu/label_redo"),
-                new Ui.MenuEntry("查找", () => OpenFind(false),
+                new Ui.MenuEntry("查找", () => OpenFind(),
                     artIcon: "UI/menu/icon_search", artLabel: "UI/menu/label_find"),
             }, art: Ui.MenuArt.Edit));
             menus.Add(MenuButton("UI/editor/label_view", new Ui.MenuEntry[]
@@ -521,10 +547,10 @@ namespace DeniaMd.Shell
             RenderDocument();
         }
 
-        /// <summary>调试用：<c>-denia-find [词]</c> 打开查找替换条并预填查询，供截图回归。</summary>
+        /// <summary>调试用：<c>-denia-find [词]</c> 打开查找条并预填查询，供截图回归。</summary>
         public void DebugOpenFind(string query)
         {
-            OpenFind(true);
+            OpenFind();
             _findBar.SetQuery(query);
             RefreshFindHits(jumpToFirst: true);
         }
@@ -579,22 +605,37 @@ namespace DeniaMd.Shell
             return btn;
         }
 
-        /// <summary>查找 / 替换条：贴在编辑区上方，Ctrl+F 打开、Ctrl+H 带替换行。</summary>
+        /// <summary>查找条：贴在编辑区上方，Ctrl+F 打开。</summary>
         private void BuildFindBar()
         {
             _findBar = new EditorUI.FindReplaceBar();
             _findBar.Bind(T.BgCover, ColorUtil.WithAlpha(T.InkDark, 0.82f),
                 ColorUtil.WithAlpha(T.InkDark, 0.18f), T.Caption, T.StrokeHair);
-            _findBar.QueryChanged += _ => RefreshFindHits(jumpToFirst: true);
+            // 边打边算命中，但**不跳转**：跳转要让编辑器 SelectRange 抢焦点（它靠聚焦把命中
+            // 滚进视口），每敲一个字抢一次焦点，输入法的合成会被反复打断，中文就再也打不进去。
+            // 跳转交给 Enter / Shift+Enter 和 ‹ › 按钮。
+            _findBar.QueryChanged += _ =>
+            {
+                _editor.HideHitBand();   // 查询词变了，上一次命中的位置不再可信
+                RefreshFindHits(jumpToFirst: false);
+            };
+            _findBar.OptionsChanged += () => RefreshFindHits(jumpToFirst: false);
             _findBar.NavigateRequested += (start, length) =>
             {
+                // 先选中：命中段落进入选区（顺手可复制/接着改）
                 _editor.SelectRange(start, length);
                 _findBar.SetCurrent(start);
+
+                // 再亮位置并滚过去：编辑器外面是外层 ScrollView，
+                // TextField 自己「聚焦即滚到光标」在这里不管用，得自己驱动
+                RevealHit(start, length);
+
+                // SelectRange 会把焦点丢给正文，跳完立刻还给输入框
+                _findBar.RefocusQuery();
             };
-            _findBar.ReplaceRequested += ReplaceCurrent;
-            _findBar.ReplaceAllRequested += ReplaceAll;
             _findBar.Closed += () =>
             {
+                _editor.HideHitBand();
                 _editor.Focus();
                 _editor.SetCursor(_model.Cursor);
             };
@@ -602,12 +643,12 @@ namespace DeniaMd.Shell
             _editorPane.Insert(0, _findBar);
         }
 
-        /// <summary>Ctrl+F / Ctrl+H：阅读模式下先切到编辑，否则查找条没地方显示。</summary>
-        private void OpenFind(bool withReplace)
+        /// <summary>Ctrl+F：阅读模式下先切到编辑，否则查找条没地方显示。</summary>
+        private void OpenFind()
         {
             if (_mode == AppMode.Read) _modeSwitch?.Select(1);
 
-            _findBar.Open(withReplace);
+            _findBar.Open();
             RefreshFindHits(jumpToFirst: true);
         }
 
@@ -616,64 +657,40 @@ namespace DeniaMd.Shell
             if (_findBar == null) return;
             var hits = EditorUI.FindMatcher.FindAll(_editor.Text, _findBar.Query, _findBar.CaseSensitive);
             _findBar.SetHits(hits, _findBar.Query.Length, jumpToFirst);
+            if (hits.Count == 0) _editor.HideHitBand();   // 没命中就把提示带收掉
         }
 
-        /// <summary>替换当前命中。走模型改文本，保证能撤销。</summary>
-        private void ReplaceCurrent()
+        /// <summary>
+        /// 把编辑器的外层 ScrollView 滚到指定内容位置（命中行偏上一点，留出上下文）。
+        /// 位置由 <see cref="EditorUI.MarkdownEditor.RevealRange"/> 按实际排版算出来。
+        /// </summary>
+        private void ScrollEditorToContentY(float contentY)
         {
-            var query = _findBar.Query;
-            var start = _findBar.CurrentHit;
-            var text = _editor.Text;
-            if (string.IsNullOrEmpty(query) || start < 0 || start + query.Length > text.Length) return;
+            if (_editorScroll == null || contentY < 0f) return;
 
-            var replacement = _findBar.Replacement ?? string.Empty;
-            var next = text.Remove(start, query.Length).Insert(start, replacement);
+            var viewH = _editorScroll.contentViewport.layout.height;
+            if (!(viewH > 0f)) return;
 
-            _model.SetText(next, start + replacement.Length, coalesce: false);
-            _editor.Text = _model.Text;
-
-            // 替换后命中位置会变，重新算一遍并跳到替换位置之后的下一处
-            var hits = EditorUI.FindMatcher.FindAll(_editor.Text, query, _findBar.CaseSensitive);
-            var resumeAt = start + replacement.Length;
-            var target = hits.Count > 0 ? hits[0] : -1;
-            foreach (var hit in hits)
-            {
-                if (hit < resumeAt) continue;
-                target = hit;
-                break;
-            }
-
-            _findBar.SetHits(hits, query.Length, jumpToFirst: false);
-            if (target >= 0)
-            {
-                _editor.SelectRange(target, query.Length);
-                _findBar.SetCurrent(target);
-            }
-
-            UpdateTitle();
+            var contentH = _editor.layout.height;
+            var max = Mathf.Max(0f, contentH - viewH);
+            var target = Mathf.Clamp(contentY - viewH * 0.35f, 0f, max);
+            _editorScroll.scrollOffset = new Vector2(0f, target);
         }
 
-        /// <summary>全部替换，同样走模型，一次撤销可回退。</summary>
-        private void ReplaceAll()
+        /// <summary>命中位置高亮 + 滚动到可见处。</summary>
+        private void RevealHit(int start, int length, int attempt = 0)
         {
-            var query = _findBar.Query;
-            if (string.IsNullOrEmpty(query)) return;
-
-            var before = _editor.Text;
-            var after = EditorUI.FindMatcher.ReplaceAll(before, query, _findBar.Replacement, _findBar.CaseSensitive);
-            if (string.Equals(before, after, System.StringComparison.Ordinal))
+            var color = ColorUtil.WithAlpha(T.Accent, 0.26f);
+            var y = _editor.RevealRange(start, length, color);
+            if (y >= 0f)
             {
-                Notify("没有可替换的匹配");
+                ScrollEditorToContentY(y);
                 return;
             }
 
-            _model.SetText(after, 0, coalesce: false);
-            _editor.Text = _model.Text;
-
-            var count = EditorUI.FindMatcher.FindAll(before, query, _findBar.CaseSensitive).Count;
-            RefreshFindHits(jumpToFirst: true);
-            UpdateTitle();
-            Notify($"已替换 {count} 处");
+            // 刚启动、或刚从阅读模式切到编辑时排版还没跑完，算不出位置：隔一帧再来
+            if (attempt >= 3) return;
+            _root.schedule.Execute(() => RevealHit(start, length, attempt + 1)).ExecuteLater(60);
         }
 
         private void BuildToolbar()
@@ -1716,6 +1733,10 @@ namespace DeniaMd.Shell
 
         // ==================== 文档 ====================
 
+        /// <summary>
+        /// 打开文档：已经在标签里就切过去，否则新建一个标签。
+        /// 多标签下这里不会再覆盖当前文档，所以不需要脏检查（关闭标签时才需要）。
+        /// </summary>
         public bool OpenDocument(string path)
         {
             try
@@ -1726,22 +1747,33 @@ namespace DeniaMd.Shell
                     return false;
                 }
 
-                _currentText = TextFileReader.ReadAllText(path, out var encoding);
-                _currentEncoding = encoding;
-                _currentPath = path;
+                // 已经开着同一个文件 → 直接切过去，不重复加载
+                for (var i = 0; i < _tabs.Count; i++)
+                {
+                    if (!_tabs[i].Matches(path)) continue;
+                    SwitchToTab(i);
+                    return true;
+                }
 
-                _model.Load(path, _currentText, encoding);
-                _editor.Text = _currentText;
+                var text = TextFileReader.ReadAllText(path, out var encoding);
+
+                // 先把当前标签的滚动位置存下来，切回来才能回到原处
+                RememberScroll();
+
+                var tab = new Document.DocumentTab();
+                tab.Model.Load(path, text, encoding);
+                _tabs.Add(tab);
+                _activeTab = _tabs.Count - 1;
+
+                // 先切激活项再设文本：否则 _model 还指向旧标签
+                _editor.Text = text;
                 _editor.SetCursor(0);
-
-                if (_windowTitle != null)
-                    _windowTitle.text = Path.GetFileName(path) + " - " + AppInfo.DisplayName;
 
                 PushRecent(path);
                 RebuildFileList();
                 RenderDocument();
 
-                SecureLog.Info($"[Shell] 打开文档 {path}（{encoding.WebName}，{_currentText.Length} 字符）");
+                SecureLog.Info($"[Shell] 打开文档 {path}（{encoding.WebName}，{text.Length} 字符，共 {_tabs.Count} 个标签）");
                 return true;
             }
             catch (Exception e)
@@ -1750,6 +1782,91 @@ namespace DeniaMd.Shell
                 Notify("打开失败：" + e.Message);
                 return false;
             }
+        }
+
+        /// <summary>切到指定标签：存旧滚动 → 换文本 → 重渲染 → 恢复滚动。</summary>
+        public void SwitchToTab(int index)
+        {
+            if (index < 0 || index >= _tabs.Count) return;
+            if (index == _activeTab) return;
+
+            RememberScroll();
+            _activeTab = index;
+
+            var tab = _tabs[index];
+            _editor.Text = tab.Model.Text;
+            _editor.SetCursor(tab.Model.Cursor);
+
+            RebuildFileList();
+            RenderDocument();
+            UpdateTitle();
+            UpdateStatus();
+
+            var y = tab.ScrollY;
+            if (y > 0f && _previewScroll != null)
+                _previewScroll.schedule.Execute(() => _previewScroll.scrollOffset = new Vector2(0, y)).ExecuteLater(0);
+
+            SecureLog.Info($"[Tab] 切到 {tab.Title}（{index + 1}/{_tabs.Count}）");
+        }
+
+        private void RememberScroll()
+        {
+            if (Active != null && _previewScroll != null)
+                Active.ScrollY = _previewScroll.scrollOffset.y;
+        }
+
+        /// <summary>关闭标签：有未保存修改先问一句，关了最后一个就回到空状态。</summary>
+        public void CloseTab(int index)
+        {
+            if (index < 0 || index >= _tabs.Count) return;
+
+            var tab = _tabs[index];
+            if (tab.IsDirty && !ConfirmDiscard(tab.Title))
+            {
+                Notify("已取消关闭");
+                return;
+            }
+
+            _draft?.Clear();
+            _tabs.RemoveAt(index);
+
+            if (_tabs.Count == 0)
+            {
+                _activeTab = -1;
+                _editor.Text = string.Empty;
+                RebuildFileList();
+                RenderDocument();
+                UpdateTitle();
+                UpdateStatus();
+                return;
+            }
+
+            // 关的是当前标签 → 落到相邻的一个；关的是别的 → 保持当前不变
+            if (index < _activeTab) _activeTab--;
+            else if (index == _activeTab) _activeTab = Mathf.Min(_activeTab, _tabs.Count - 1);
+
+            var target = _tabs[_activeTab];
+            _editor.Text = target.Model.Text;
+            _editor.SetCursor(target.Model.Cursor);
+
+            RebuildFileList();
+            RenderDocument();
+            UpdateTitle();
+            UpdateStatus();
+        }
+
+        /// <summary>
+        /// 未保存确认。
+        /// <para>
+        /// 真正的三选弹窗（保存 / 不保存 / 取消）还没做，所以这里**先不关**——
+        /// 宁可让用户多点一下「保存」，也不能静默丢内容。
+        /// 弹窗做好之后换成三选即可，调用方不用改。
+        /// </para>
+        /// </summary>
+        private bool ConfirmDiscard(string title)
+        {
+            Notify($"{title} 有未保存的修改，请先保存（Ctrl+S）再关闭");
+            return false;
         }
 
         private void RenderDocument(bool keepScroll = false)
@@ -2208,11 +2325,12 @@ namespace DeniaMd.Shell
                         evt.StopPropagation();
                         break;
                     case KeyCode.F:
-                        OpenFind(false);
+                        OpenFind();
                         evt.StopPropagation();
                         break;
                     case KeyCode.H:
-                        OpenFind(true);
+                        // 替换行已移除：Ctrl+H 与 Ctrl+F 等价
+                        OpenFind();
                         evt.StopPropagation();
                         break;
                 }
@@ -2436,15 +2554,25 @@ namespace DeniaMd.Shell
             _fileListHost.Clear();
             _recentHost.Clear();
 
-            if (_recent.Count == 0)
+            // 打开的标签置顶（粉点），历史记录在后（灰点）。
+            // 只显示 _recent.Take(6) 会把排在后面的已开标签漏掉，所以两段分开算。
+            for (var i = 0; i < _tabs.Count; i++) _recentHost.Add(TabRow(i));
+
+            var history = 0;
+            foreach (var path in _recent)
+            {
+                if (history >= 8) break;
+                if (_tabs.Exists(t => t.Matches(path))) continue;   // 已开的不重复列出
+
+                _recentHost.Add(FileRow(path, true));
+                history++;
+            }
+
+            if (_tabs.Count == 0 && history == 0)
             {
                 var empty = Ui.Text("暂无记录", "mm-text--caption");
                 empty.style.paddingTop = 4;
                 _recentHost.Add(empty);
-            }
-            else
-            {
-                foreach (var path in _recent.Take(6)) _recentHost.Add(FileRow(path, true));
             }
 
             if (string.IsNullOrEmpty(_currentPath))
@@ -2469,6 +2597,99 @@ namespace DeniaMd.Shell
             {
                 _fileListHost.Add(FileRow(file, false));
             }
+        }
+
+        /// <summary>
+        /// 标签行：左边一颗粉点，指针移上来时换成关闭按钮。
+        /// 点行切换标签，点按钮关闭 —— 两件事共用一个 16px 槽位。
+        /// </summary>
+        private VisualElement TabRow(int index)
+        {
+            var tab = _tabs[index];
+            var isActive = index == _activeTab;
+
+            var row = Ui.Row();
+            row.style.paddingTop = 4;
+            row.style.paddingBottom = 4;
+            row.style.paddingLeft = T.SpacingS;
+            row.style.paddingRight = T.SpacingS;
+            row.style.marginBottom = 2;
+            row.AddToClassList("mm-listitem");
+            if (isActive) row.AddToClassList("mm-listitem--active");
+
+            var slot = new VisualElement { pickingMode = PickingMode.Position };
+            slot.style.width = 16;
+            slot.style.height = 16;
+            slot.style.flexShrink = 0;
+            slot.style.marginRight = T.SpacingXs;
+            slot.style.justifyContent = Justify.Center;
+            slot.style.alignItems = Align.Center;
+
+            // 常态：粉点（未保存的标签点旁边加个小圆环也说不清，先不加）
+            var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+            dot.style.width = 6;
+            dot.style.height = 6;
+            dot.style.borderTopLeftRadius = 999;
+            dot.style.borderTopRightRadius = 999;
+            dot.style.borderBottomLeftRadius = 999;
+            dot.style.borderBottomRightRadius = 999;
+            dot.style.backgroundColor = T.Accent;
+            slot.Add(dot);
+
+            // 悬停：换成关闭按钮
+            var close = new VisualElement { pickingMode = PickingMode.Ignore };
+            close.style.width = 10;
+            close.style.height = 10;
+            close.style.display = DisplayStyle.None;
+            Ui.SetBackground(close, "UI/window/glyph_close");
+            close.style.unityBackgroundImageTintColor = T.Accent;
+            slot.Add(close);
+
+            row.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                dot.style.display = DisplayStyle.None;
+                close.style.display = DisplayStyle.Flex;
+            });
+
+            row.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                dot.style.display = DisplayStyle.Flex;
+                close.style.display = DisplayStyle.None;
+            });
+
+            slot.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();   // 别让行上的「切换」也跟着触发
+                CloseTab(index);
+            });
+
+            row.Add(slot);   // ← 槽位必须先挂进行里
+
+            var name = Ui.Text(tab.Title, "mm-listitem");
+            name.style.flexGrow = 1;
+            name.style.whiteSpace = WhiteSpace.NoWrap;
+            name.style.overflow = Overflow.Hidden;
+            name.style.textOverflow = TextOverflow.Ellipsis;
+            // 当前标签用强调色加粗：皮肤底图很花，只靠 mm-listitem--active 的底色看不出来
+            if (isActive)
+            {
+                name.style.color = T.Accent;
+                name.style.unityFontStyleAndWeight = FontStyle.Bold;
+            }
+            row.Add(name);
+
+            if (tab.IsDirty)
+            {
+                var mark = Ui.Text("●", "mm-listitem");
+                mark.style.marginLeft = 2;
+                mark.style.color = T.Accent;
+                row.Add(mark);
+            }
+
+            row.RegisterCallback<ClickEvent>(_ => SwitchToTab(index));
+            row.tooltip = tab.Path;
+
+            return row;
         }
 
         private VisualElement FileRow(string path, bool withDot)
