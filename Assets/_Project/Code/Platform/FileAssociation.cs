@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
-using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using DeniaMd.Core;
 using UnityEngine;
 
@@ -15,9 +16,9 @@ namespace DeniaMd.Platform
     /// 然后打开系统设置页让用户点一下。
     /// </para>
     /// <para>
-    /// 注册表读写走 <c>reg.exe</c> 而不是 <c>Microsoft.Win32.Registry</c>：
-    /// 后者在 .NET Standard 2.1 下要额外引程序集，而这里只是几次一次性写入，
-    /// 起个进程足够，还省掉一份 interop。
+    /// 注册表读写直接 P/Invoke advapi32：不用 <c>reg.exe</c>（部分环境把它列入程序黑名单，
+    /// 一调用就被安全软件拦下），也不用 <c>Microsoft.Win32.Registry</c>
+    /// （.NET Standard 2.1 下要额外引程序集）。
     /// </para>
     /// </summary>
     public static class FileAssociation
@@ -64,12 +65,14 @@ namespace DeniaMd.Platform
         {
             if (!Supported) return Status.Unsupported;
 
-            if (!RegQuery(@"HKCU\Software\Classes\" + ProgId, null, out _))
+            if (!WinRegistry.ValueExists(@"Software\Classes\" + ProgId, null))
                 return Status.NotRegistered;
 
-            var key = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\" + Extension + @"\UserChoice";
-            return RegQuery(key, "ProgId", out var current)
-                   && string.Equals(current, ProgId, StringComparison.OrdinalIgnoreCase)
+            var current = WinRegistry.ReadString(
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\" + Extension + @"\UserChoice",
+                "ProgId");
+
+            return string.Equals(current, ProgId, StringComparison.OrdinalIgnoreCase)
                 ? Status.Default
                 : Status.RegisteredOnly;
         }
@@ -97,16 +100,16 @@ namespace DeniaMd.Platform
             var ok = true;
 
             // 1) ProgID：双击 .md 时系统照这里启动
-            ok &= RegAdd(@"HKCU\Software\Classes\" + ProgId, null, "Markdown 文档");
-            ok &= RegAdd(@"HKCU\Software\Classes\" + ProgId, "FriendlyTypeName", "Markdown 文档");
-            ok &= RegAdd(@"HKCU\Software\Classes\" + ProgId + @"\DefaultIcon", null, $"\"{exe}\",0");
-            ok &= RegAdd(@"HKCU\Software\Classes\" + ProgId + @"\shell\open\command", null, $"\"{exe}\" \"%1\"");
+            ok &= WinRegistry.WriteString(@"Software\Classes\" + ProgId, null, "Markdown 文档");
+            ok &= WinRegistry.WriteString(@"Software\Classes\" + ProgId, "FriendlyTypeName", "Markdown 文档");
+            ok &= WinRegistry.WriteString(@"Software\Classes\" + ProgId + @"\DefaultIcon", null, $"\"{exe}\",0");
+            ok &= WinRegistry.WriteString(@"Software\Classes\" + ProgId + @"\shell\open\command", null, $"\"{exe}\" \"%1\"");
 
             // 2) 能力登记：让本程序出现在「默认应用」列表里
-            ok &= RegAdd(@"HKCU\Software\" + AppKey + @"\Capabilities", "ApplicationName", "Denia-md");
-            ok &= RegAdd(@"HKCU\Software\" + AppKey + @"\Capabilities", "ApplicationDescription", "二次元风格 Markdown 阅读器");
-            ok &= RegAdd(@"HKCU\Software\" + AppKey + @"\Capabilities\FileAssociations", Extension, ProgId);
-            ok &= RegAdd(@"HKCU\Software\RegisteredApplications", AppKey, @"Software\" + AppKey + @"\Capabilities");
+            ok &= WinRegistry.WriteString(@"Software\" + AppKey + @"\Capabilities", "ApplicationName", "Denia-md");
+            ok &= WinRegistry.WriteString(@"Software\" + AppKey + @"\Capabilities", "ApplicationDescription", "二次元风格 Markdown 阅读器");
+            ok &= WinRegistry.WriteString(@"Software\" + AppKey + @"\Capabilities\FileAssociations", Extension, ProgId);
+            ok &= WinRegistry.WriteString(@"Software\RegisteredApplications", AppKey, @"Software\" + AppKey + @"\Capabilities");
 
             if (ok) SecureLog.Info("[Assoc] 已登记 .md 打开方式");
             else SecureLog.Warn("[Assoc] 登记过程中有步骤失败，详情见上");
@@ -122,10 +125,7 @@ namespace DeniaMd.Platform
         {
             if (!Supported) return false;
 
-            // Win11 优先：直达本应用
             if (TryOpen($"ms-settings:defaultapps?registeredAppUser={AppKey}")) return true;
-
-            // Win10 回退：只能到列表页
             return TryOpen("ms-settings:defaultapps");
         }
 
@@ -141,76 +141,6 @@ namespace DeniaMd.Platform
                 : "已登记，但没能打开系统设置，请手动到「设置 → 应用 → 默认应用」选择";
         }
 
-        // ==================== reg.exe ====================
-
-        private static bool RegAdd(string key, string name, string value)
-        {
-            // /ve 表示写默认值（名字为空）
-            var args = name == null
-                ? $"add \"{key}\" /ve /d \"{value}\" /f"
-                : $"add \"{key}\" /v \"{name}\" /d \"{value}\" /f";
-
-            return RunReg(args, out _);
-        }
-
-        private static bool RegQuery(string key, string name, out string value)
-        {
-            value = null;
-
-            var args = name == null ? $"query \"{key}\"" : $"query \"{key}\" /v \"{name}\"";
-            if (!RunReg(args, out var output)) return false;
-
-            if (name == null) return true;
-
-            // 输出形如：    ProgId    REG_SZ    DeniaMd.md
-            foreach (var line in output.Split('\n'))
-            {
-                var trimmed = line.Trim();
-                if (!trimmed.StartsWith(name, StringComparison.OrdinalIgnoreCase)) continue;
-
-                var parts = trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 3) value = parts[parts.Length - 1].Trim();
-                return true;
-            }
-
-            return false;
-        }
-
-        private static bool RunReg(string arguments, out string output)
-        {
-            output = string.Empty;
-
-            try
-            {
-                var info = new ProcessStartInfo("reg.exe", arguments)
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-
-                using var process = Process.Start(info);
-                if (process == null) return false;
-
-                output = process.StandardOutput.ReadToEnd();
-                process.WaitForExit(5000);
-
-                if (process.ExitCode != 0)
-                {
-                    SecureLog.Warn($"[Assoc] reg.exe 返回 {process.ExitCode}: {arguments}");
-                    return false;
-                }
-
-                return true;
-            }
-            catch (Exception e)
-            {
-                SecureLog.Warn("[Assoc] 调用 reg.exe 失败: " + e.Message);
-                return false;
-            }
-        }
-
         private static bool TryOpen(string target)
         {
             try
@@ -223,6 +153,123 @@ namespace DeniaMd.Platform
             {
                 SecureLog.Warn($"[Assoc] 打开系统设置失败（{target}）: {e.Message}");
                 return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// HKCU 下的最小注册表封装：只做「读字符串 / 写字符串 / 判断值是否存在」。
+    /// 走 advapi32 的 P/Invoke，不依赖外部程序，也不需要额外程序集。
+    /// </summary>
+    internal static class WinRegistry
+    {
+        private static readonly IntPtr HkeyCurrentUser = new IntPtr(unchecked((int)0x80000001));
+
+        private const uint KeyRead = 0x20019;
+        private const uint KeyWrite = 0x20006;
+        private const uint RegSz = 1;
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int RegCreateKeyExW(
+            IntPtr hKey, string lpSubKey, uint reserved, string lpClass, uint options,
+            uint samDesired, IntPtr securityAttributes, out IntPtr phkResult, out uint disposition);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int RegOpenKeyExW(
+            IntPtr hKey, string lpSubKey, uint options, uint samDesired, out IntPtr phkResult);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int RegSetValueExW(
+            IntPtr hKey, string lpValueName, uint reserved, uint dwType, byte[] lpData, uint cbData);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int RegQueryValueExW(
+            IntPtr hKey, string lpValueName, IntPtr lpReserved, out uint lpType, byte[] lpData, ref uint lpcbData);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern int RegCloseKey(IntPtr hKey);
+
+        public static bool WriteString(string subKey, string name, string value)
+        {
+            IntPtr key = IntPtr.Zero;
+            try
+            {
+                var rc = RegCreateKeyExW(HkeyCurrentUser, subKey, 0, null, 0,
+                    KeyRead | KeyWrite, IntPtr.Zero, out key, out _);
+
+                if (rc != 0)
+                {
+                    SecureLog.Warn($"[Assoc] 打开注册表键失败（{subKey}）: {rc}");
+                    return false;
+                }
+
+                var data = Encoding.Unicode.GetBytes(value + "\0");
+                var set = RegSetValueExW(key, name, 0, RegSz, data, (uint)data.Length);
+                if (set != 0)
+                {
+                    SecureLog.Warn($"[Assoc] 写注册表值失败（{subKey}\\{name ?? "(默认)"}）: {set}");
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception e)
+            {
+                SecureLog.Warn("[Assoc] 写注册表异常: " + e.Message);
+                return false;
+            }
+            finally
+            {
+                if (key != IntPtr.Zero) RegCloseKey(key);
+            }
+        }
+
+        public static string ReadString(string subKey, string name)
+        {
+            IntPtr key = IntPtr.Zero;
+            try
+            {
+                if (RegOpenKeyExW(HkeyCurrentUser, subKey, 0, KeyRead, out key) != 0) return null;
+
+                uint length = 0;
+                if (RegQueryValueExW(key, name, IntPtr.Zero, out _, null, ref length) != 0) return null;
+                if (length == 0) return null;
+
+                var buffer = new byte[length];
+                if (RegQueryValueExW(key, name, IntPtr.Zero, out _, buffer, ref length) != 0) return null;
+
+                var text = Encoding.Unicode.GetString(buffer, 0, (int)length);
+                return text.TrimEnd('\0');
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (key != IntPtr.Zero) RegCloseKey(key);
+            }
+        }
+
+        /// <summary>键能否打开（name 为 null 时只判断键本身）。</summary>
+        public static bool ValueExists(string subKey, string name)
+        {
+            IntPtr key = IntPtr.Zero;
+            try
+            {
+                if (RegOpenKeyExW(HkeyCurrentUser, subKey, 0, KeyRead, out key) != 0) return false;
+                if (name == null) return true;
+
+                uint length = 0;
+                return RegQueryValueExW(key, name, IntPtr.Zero, out _, null, ref length) == 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (key != IntPtr.Zero) RegCloseKey(key);
             }
         }
     }

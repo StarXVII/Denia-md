@@ -90,6 +90,7 @@ namespace DeniaMd.Shell
                 RunPickerSelfTest();
                 RunRenderTwice(shell);
                 RunCloseConfirm(shell);
+                RunOpenSettings(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
 
@@ -272,6 +273,24 @@ namespace DeniaMd.Shell
 
             SecureLog.Info($"[Single] 收到转交 {paths.Length} 个文件");
             foreach (var path in paths) shell.OpenDocument(path);
+        }
+
+        /// <summary>调试用：<c>-denia-settings</c> 直接打开设置面板。</summary>
+        private static void RunOpenSettings(AppShell shell)
+        {
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                {
+                    if (!string.Equals(a, "-denia-settings", StringComparison.OrdinalIgnoreCase)) continue;
+                    shell.DebugOpenSettings();
+                    return;
+                }
+            }
+            catch
+            {
+                // 调试参数异常不影响启动
+            }
         }
 
         /// <summary>调试用：<c>-denia-close-confirm</c> 制造未保存状态并触发关闭弹窗。</summary>
