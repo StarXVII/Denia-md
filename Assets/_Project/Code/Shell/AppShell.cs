@@ -50,6 +50,9 @@ namespace DeniaMd.Shell
         private VisualElement _content;
         private VisualElement _outlineHost;
 
+        /// <summary>大纲滚动容器：滚轮由根层的定向处理驱动（见 OnOutlineWheel）。</summary>
+        private ScrollView _outlineScroll;
+
         /// <summary>大纲行索引：滚动时用来定位并高亮当前章节（T2-05）。</summary>
         private readonly List<(VisualElement Row, VisualElement Dot, Label Text, string Anchor, int Depth)> _outlineRows
             = new List<(VisualElement, VisualElement, Label, string, int)>();
@@ -1588,16 +1591,26 @@ namespace DeniaMd.Shell
 
             var outlineFold = new Ui.Fold("章节导航");
             outlineFold.style.flexGrow = 1;
+            // 折叠面板本身就是弹性项，不给 minHeight:0 的话它会按内容长高，
+            // 子级滚动容器跟着长高，「内容比视口高」这个前提就不成立了
+            outlineFold.style.minHeight = 0;
             outlineFold.Body.style.flexGrow = 1;
             outlineFold.Body.style.minHeight = 0;
 
             var scroll = new ScrollView(ScrollViewMode.Vertical);
             scroll.AddToClassList("mm-scroll");
             scroll.style.flexGrow = 1;
+            // 同上：滚动容器必须能被压到视口高度，否则内部直接撑开、没有可滚动余量
+            scroll.style.minHeight = 0;
 
             _outlineHost = Ui.Column();
             scroll.Add(_outlineHost);
             outlineFold.Body.Add(scroll);
+
+            _outlineScroll = scroll;
+            // UITK 自己派发滚轮并不可靠（命中缓存过期，见下方编辑器那段注释），
+            // 嵌在折叠面板里的这一层尤其容易漏给正文，这里在根层按指针位置定向驱动
+            _root.RegisterCallback<WheelEvent>(OnOutlineWheel, TrickleDown.TrickleDown);
 
             side.Add(outlineFold);
             side.Add(BuildSticker());
@@ -1837,13 +1850,21 @@ namespace DeniaMd.Shell
             scrim.pickingMode = PickingMode.Ignore;
             hero.Add(scrim);
 
+            // 文字带钉在卡片右半区：左边界用百分比定死，右侧贴边。
+            // 之前只给了 right 没给 left，绝对定位元素的宽度会按「内容」撑开 ——
+            // 长标题一行排到底、直接向左溢出盖住立绘，也就永远不折行。
+            // left + right 同时给出后宽度变成确定值，标题才会在这条带内自动换行。
+            // 46% 是立绘（含笔尖）的右沿，再往左就会压到人物。
             var texts = Ui.Column();
             texts.style.position = Position.Absolute;
+            texts.style.left = Length.Percent(46);
             texts.style.right = 0;
             texts.style.top = 0;
             texts.style.bottom = 0;
             texts.style.justifyContent = Justify.Center;
-            texts.style.alignItems = Align.FlexEnd;
+            // 交叉轴改成 Stretch：标题横向撑满文字带，换行后的每一行再由
+            // text-align 右对齐。用 FlexEnd 时宽度仍是内容宽，等于没定宽。
+            texts.style.alignItems = Align.Stretch;
             texts.style.paddingRight = 56;
             texts.style.paddingLeft = 26;
             texts.pickingMode = PickingMode.Ignore;
@@ -1854,13 +1875,16 @@ namespace DeniaMd.Shell
             titleLabel.style.flexShrink = 0;
             texts.Add(titleLabel);
 
+            VisualElement box = null;
             if (!string.IsNullOrEmpty(subtitle))
             {
                 // 底色放在容器上、文字放在 Label 上：
                 // 直接给 Label 上底色时，换行后的高度计算会漏掉最后一行，导致文字溢出框外
-                var box = new VisualElement();
+                box = new VisualElement();
                 box.AddToClassList("mm-hero__subtitle");
                 box.style.marginTop = T.SpacingS;
+                // 文字带是 Stretch 的，副标题框要靠右就得自己声明 alignSelf
+                box.style.alignSelf = Align.FlexEnd;
                 // 必须给确定宽度：只给 maxWidth 时，UI Toolkit 会按「未换行」的高度测量，
                 // 换行后的最后一行会被裁掉
                 box.style.width = 360;
@@ -1879,6 +1903,23 @@ namespace DeniaMd.Shell
 
                 texts.Add(box);
             }
+
+            // 标题折行后可能比卡片高（窗口窄、标题又长时），让卡片跟着文字长高：
+            // 否则最后一行会被卡片下沿裁掉，或者压到副标题框上。
+            // 只能在布局完成后按实际高度调，测量阶段还拿不到折行后的行数。
+            void SyncHeroHeight()
+            {
+                var need = titleLabel.layout.height;
+                if (box != null && box.layout.height > 0) need += T.SpacingS + box.layout.height;
+                need += T.SpacingL;   // 上下各留 8，别贴着卡片边
+                var target = Mathf.Max(T.HeroHeight, Mathf.Ceil(need));
+
+                if (Mathf.Abs(hero.resolvedStyle.height - target) < 1f) return;
+                hero.style.height = target;
+            }
+
+            titleLabel.RegisterCallback<GeometryChangedEvent>(_ => SyncHeroHeight());
+            if (box != null) box.RegisterCallback<GeometryChangedEvent>(_ => SyncHeroHeight());
 
             hero.Add(texts);
             return hero;
@@ -2218,6 +2259,33 @@ namespace DeniaMd.Shell
             wrap.Add(hint);
 
             _content.Add(wrap);
+        }
+
+        /// <summary>
+        /// 大纲栏的滚轮：指针落在大纲视口里就由这里直接改 scrollOffset。
+        /// <para>
+        /// 不交给 ScrollView 自带的滚轮处理，是因为它的派发目标会命中过期缓存
+        /// （编辑器那段注释里已经踩过一次：分栏下滚轮偶发落到预览），
+        /// 大纲外面还套了一层折叠面板，更容易被正文抢走，表现就是「滚轮滚不动」。
+        /// </para>
+        /// </summary>
+        private void OnOutlineWheel(WheelEvent evt)
+        {
+            if (_outlineScroll == null || _outlineHost == null) return;
+
+            // 指针是否落在大纲视口里：用事件自带的 mousePosition（一定带着事件发生时的真实坐标），
+            // 不用自己跟踪的 _lastPointerPanelPos —— 后者只在 PointerMove 时更新，指针没动过就是 0
+            if (!_outlineScroll.worldBound.Contains(evt.mousePosition)) return;   // 不在大纲里就不拦，预览与编辑器各走各的
+
+            var viewH = _outlineScroll.contentViewport.layout.height;
+            var contentH = _outlineHost.layout.height;
+            var max = Mathf.Max(0f, contentH - viewH);
+            if (max <= 0.1f) return;    // 没溢出就不吃事件
+
+            // UITK 的 delta.y 向下为正，与 scrollOffset 同向
+            var y = Mathf.Clamp(_outlineScroll.scrollOffset.y + evt.delta.y * 20f, 0f, max);
+            _outlineScroll.scrollOffset = new Vector2(0f, y);
+            evt.StopPropagation();
         }
 
         private void RebuildOutline()
