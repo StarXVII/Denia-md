@@ -831,7 +831,8 @@ namespace DeniaMd.Theme
 
             if (e.ClassListContains("mm-md-pre"))
             {
-                e.style.backgroundColor = t.SurfaceLight;
+                // 与表格表头同色（BgCover），但只给 20% 不透明度，让正文区底图透出来
+                e.style.backgroundColor = ColorUtil.WithAlpha(t.BgCover, 0.2f);
                 SetBorder(e, t.StrokeHair, t.InkDark);
                 SetRadius(e, t.RadiusCard);
                 e.style.paddingLeft = t.SpacingM;

@@ -14,6 +14,7 @@ namespace DeniaMd.EditorTools
     public static class BuildScript
     {
         private const string ProductName = "Denia-md";
+        private const string AppIconPath = "Assets/_Project/Resources/AppIcon.png";
 
         private static string[] EnabledScenes =>
             EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
@@ -33,6 +34,8 @@ namespace DeniaMd.EditorTools
                 EditorApplication.Exit(1);
                 return;
             }
+
+            ApplyAppIcon(target);
 
             Directory.CreateDirectory(outputDir);
             var options = new BuildPlayerOptions
@@ -57,6 +60,29 @@ namespace DeniaMd.EditorTools
                       $"耗时={summary.totalTime}");
 
             EditorApplication.Exit(summary.result == BuildResult.Succeeded ? 0 : 1);
+        }
+
+        private static void ApplyAppIcon(BuildTarget target)
+        {
+            if (target != BuildTarget.StandaloneWindows64 && target != BuildTarget.StandaloneLinux64)
+                return;
+
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(AppIconPath);
+            if (icon == null)
+            {
+                Debug.LogWarning("[Build] 找不到应用图标 " + AppIconPath);
+                return;
+            }
+
+            // Unity 要求图标数组长度与平台图标槽位数一致，否则静默忽略
+            var sizes = PlayerSettings.GetIconSizesForTargetGroup(BuildTargetGroup.Standalone, IconKind.Application);
+            var icons = new Texture2D[sizes.Length];
+            for (var i = 0; i < icons.Length; i++)
+                icons[i] = icon;
+
+            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Standalone, icons, IconKind.Application);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Build] 应用图标已设置 {icon.width}x{icon.height}，槽位 {icons.Length}");
         }
     }
 }

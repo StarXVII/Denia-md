@@ -115,6 +115,9 @@ namespace DeniaMd.Shell
         private VisualElement _editorScrollThumb;
         private float _lastEditorScrollY = float.NaN;
         private Vector2 _lastPointerPanelPos;
+        private VisualElement _paneArtBox;
+        private VisualElement _paneArtImage;
+        private float _paneArtAspect = 1f;
         private VisualElement _centerHost;
 
         private enum AppMode { Read, Edit, Split }
@@ -1137,12 +1140,71 @@ namespace DeniaMd.Shell
             return e;
         }
 
+        // 正文区装饰立绘：图片高度相对正文区的倍数、整体不透明度
+        private const float PaneArtHeightScale = 1.35f;
+        private const float PaneArtOpacity = 0.2f;
+
+        /// <summary>按阅读进度把立绘从上沿平移到下沿（只平移，不缩放）。</summary>
+        private void UpdatePaneArtOffset()
+        {
+            if (_paneArtBox == null || _paneArtImage == null) return;
+
+            var boxH = _paneArtBox.layout.height;
+            var paneW = (_paneArtBox.parent as VisualElement)?.layout.width ?? 0f;
+            if (boxH <= 0f || paneW <= 0f) return;
+
+            // 外框与正文区等高，宽度取图片比例（不横向裁剪，也不超出正文区）；
+            // 图片比外框高出的部分就是可平移的行程，头部从头栏下方自然滑出
+            var imgH = boxH * PaneArtHeightScale;
+            var imgW = imgH * _paneArtAspect;
+            if (imgW > paneW)
+            {
+                imgW = paneW;
+                imgH = imgW / _paneArtAspect;
+            }
+            var travel = Mathf.Max(0f, imgH - boxH);
+
+            var viewH = _previewScroll.contentViewport.layout.height;
+            var contentH = _content.layout.height;
+            var max = Mathf.Max(0f, contentH - viewH);
+            var progress = max <= 0f ? 0f : Mathf.Clamp01(_previewScroll.scrollOffset.y / max);
+
+            _paneArtBox.style.width = imgW;
+            _paneArtImage.style.width = imgW;
+            _paneArtImage.style.height = imgH;
+            _paneArtImage.style.left = 0;
+            _paneArtImage.style.top = -progress * travel;
+        }
+
         private VisualElement BuildCenter()
         {
             var center = Ui.Column("mm-main");
             center.style.flexGrow = 1;
             center.style.flexShrink = 1;
             center.style.minWidth = 0;
+
+            // 正文区装饰立绘：先于内容加入，画在正文区底色之上、文字之下。
+            // 外框贴右、与正文区等高（宽度在 UpdatePaneArtOffset 里按图片比例定），
+            // 图片比外框高出的部分随阅读进度从上沿平移到下沿——
+            // 开头只看得到上半身，读到 100% 时下半身完整露出，头部从头栏下方滑出
+            var artBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            artBox.style.position = Position.Absolute;
+            artBox.style.right = 0;
+            artBox.style.top = 0;
+            artBox.style.bottom = 0;
+            artBox.style.overflow = Overflow.Hidden;
+            artBox.style.opacity = PaneArtOpacity;
+
+            var artImage = new VisualElement { pickingMode = PickingMode.Ignore };
+            artImage.style.position = Position.Absolute;
+            Ui.SetBackground(artImage, "Skins/pane_deco", stretch: true);
+            artBox.Add(artImage);
+            center.Add(artBox);
+
+            _paneArtBox = artBox;
+            _paneArtImage = artImage;
+            _paneArtAspect = Ui.TextureAspect("Skins/pane_deco");
+            artBox.RegisterCallback<GeometryChangedEvent>(_ => UpdatePaneArtOffset());
 
             _centerHost = Ui.Column();
             _centerHost.style.flexGrow = 1;
@@ -1164,6 +1226,7 @@ namespace DeniaMd.Shell
             {
                 UpdateProgress();
                 UpdateOutlineActive();
+                UpdatePaneArtOffset();
             };
 
             // 首次布局完成时视口才有真实高度，靠事件而不是定时器补这一次
@@ -1175,6 +1238,7 @@ namespace DeniaMd.Shell
             _content.style.paddingLeft = 72;
             _content.style.paddingRight = 72;
             _previewScroll.Add(_content);
+            _content.RegisterCallback<GeometryChangedEvent>(_ => UpdatePaneArtOffset());
             BuildScrollOverlay();
 
             // 阅读模式的文本右选 + 右键菜单（复制等）

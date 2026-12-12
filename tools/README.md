@@ -13,6 +13,7 @@
 | `slice_scrollbar_assets.py` | 垂直滚动条 | `Resources/UI/scrollbar/` | 4 |
 | `slice_window_controls_assets.py` | 窗口控制按钮 | `Resources/UI/window/` | 6 |
 | `slice_context_menu_assets.py` | 右键菜单 | `Resources/UI/menu/` | 18 |
+| `slice_search_bar_assets.py` | 搜索栏 | `Resources/UI/search/` | 16 |
 
 ## 怎么跑
 
@@ -261,3 +262,37 @@ Denia 那一列最高块是 681-714（标签），剩余 730-756（版本号）�
 文字行的**每个汉字都是一段连通域**（「复制」= 2 段），
 所以列分组必须按「最大间隙」合并，不能按段数直接对应文件数：
 本图文字行有 12 段，要合并成 5 个词。
+
+
+---
+
+## 第八张表：搜索栏（`slice_search_bar_assets.py`）
+
+产物在 `Assets/_Project/Resources/UI/search/`，16 个：
+
+| 组 | 文件 | 尺寸 |
+|---|---|---|
+| 图标 7 | icon_search / deco_divider_vertical / icon_prev / icon_next / icon_replace / icon_close / deco_sparkles_outline | 46~142px |
+| 文字 2 | label_search_placeholder（想要娅娅帮忙找什么?）/ label_match_counter（0/0） | 580×65 / 88×52 |
+| 按钮与输入框 4 | btn_square_cream / btn_square_pink / btn_pill_light / input_box_base | 143² / 142² / 188×116 / 1579×143 |
+| 外框三态 3 | search_bar_outer_bg / search_bar_outer_shadow / search_bar_outer_with_shadow | 2166×135 / 2166×72 / 2189×150 |
+
+### 本表的差异
+
+- 同样**用 alpha 判前景**（RGBA 透明底，四角 RGB 是脏数据），不依赖 numpy/scipy
+- **行带角色显式列出**：这张表有 4 个【】分区标题行 + 3 行中文说明文字，都要跳过。
+  靠启发式容易误伤，直接按实测行带编号取
+
+### 这张表独有的坑
+
+**说明文字压在阴影上，按行切不开。**
+
+「完整外框带阴影」那张：外框底边在 y=1588，投影一直淡出到 y=1636，
+而说明文字「完整外框带阴影」从 y=1612 就开始——两者在垂直方向重叠。
+
+试过两种过滤都失败：
+1. 「只取横向铺满的行」——说明文字那几行同时含阴影，宽度照样够
+2. 「右侧有描边才算」——能定位到 1614，但投影尾巴仍带着文字的顶边
+
+最终按行号硬截到 1608（`hard_y1`），代价是丢掉了最后 28px 的极淡投影尾巴。
+需要完整投影时叠 `search_bar_outer_shadow` 即可。
