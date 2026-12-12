@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -24,32 +25,106 @@ namespace DeniaMd.EditorUI
     }
 
     /// <summary>
-    /// Markdown 编辑视图：一个多行 TextField + 格式操作。
+    /// Markdown 编辑视图：左侧行号槽 + 一个多行 TextField + 格式操作。
     /// <para>
     /// 格式操作基于光标/选区做「包裹」或「行首插入」，全部通过 <see cref="ITextSelection"/>，
     /// 这样用户选中一段再点加粗才是符合直觉的。
     /// </para>
+    /// <para>
+    /// 行号与当前行高亮都建立在一张「行位置表」上：<see cref="_lineTops"/> / <see cref="_lineHeights"/>
+    /// 按 <b>逻辑行</b>（<c>\n</c> 分隔）记录每行相对正文顶部的 y 与高度。自动折行的一行会有多行高，
+    /// 所以这张表不能靠「行号 × 行高」算，得真的排版；为了不拖慢输入，只对<b>可能折行</b>的行去测量，
+    /// 其余行直接按单行高度累加。
+    /// </para>
     /// </summary>
     public sealed class MarkdownEditor : VisualElement
     {
-        private readonly TextField _field;
+        /// <summary>数字右端到分隔线的距离。</summary>
+        private const float GutterGap = 10f;
 
-        /// <summary>命中行提示带：绝对定位铺在正文上，随内容一起滚动。</summary>
+        /// <summary>单个数字的估算宽度（行号槽宽度按位数算）。</summary>
+        private const float GutterDigitWidth = 7.4f;
+
+        private const float GutterPadLeft = 6f;
+
+        /// <summary>行号字号：比正文小一档，且固定下来 —— 行号不需要跟随主题缩放。</summary>
+        private const int GutterFontSize = 11;
+
+        private readonly TextField _field;
+        private readonly VisualElement _content;
+        private readonly VisualElement _gutter;
+        private readonly VisualElement _gutterDivider;
         private readonly VisualElement _hitBand;
+        private readonly VisualElement _lineBand;
+        private readonly List<Label> _numbers = new List<Label>();
+
+        // ---- 行位置表（按容量复用，避免每次重建都分配新数组）----
+        private float[] _lineTops = Array.Empty<float>();
+        private float[] _lineHeights = Array.Empty<float>();
+        private int[] _lineStarts = Array.Empty<int>();
+        private int _lineCount;
+        private bool _mapDirty = true;
+        private float _mapWidth = -1f;
+
+        /// <summary>正文第一行的顶相对本元素顶部的偏移（含 TextField 内边距）。</summary>
+        private float _textOriginY;
+
+        private int _gutterDigits = -1;
+        private int _bandLine = -1;
+        private double _lastRebuildAt = -1;
+
+        /// <summary>缓存的可见窗口，用于行号虚拟化：只维护视口内那几十个 Label。</summary>
+        private int _winFrom = -1;
+        private int _winTo = -1;
+
+        private ScrollView _scroll;
+        private TextElement _input;
+
+        private Color _gutterTextColor = new Color(0f, 0f, 0f, 0.35f);
+        private Color _dividerColor = new Color(0f, 0f, 0f, 0.08f);
+        private Color _currentLineColor = new Color(0.5f, 0.5f, 0.5f, 0.08f);
 
         public event Action<string> TextChanged;
 
         public MarkdownEditor()
         {
             style.flexGrow = 1;
-            style.flexDirection = FlexDirection.Column;
+            style.flexDirection = FlexDirection.Row;
+            style.minWidth = 0;
+
+            // 行号槽：不吃点击，超出裁掉（只放视口内的行号）
+            _gutter = new VisualElement { name = "mm-editor-gutter", pickingMode = PickingMode.Ignore };
+            _gutter.style.flexShrink = 0;
+            _gutter.style.width = 32f;
+            _gutter.style.overflow = Overflow.Hidden;
+            Add(_gutter);
+
+            _gutterDivider = new VisualElement { name = "mm-editor-gutter-divider", pickingMode = PickingMode.Ignore };
+            _gutterDivider.style.position = Position.Absolute;
+            _gutterDivider.style.top = 0;
+            _gutterDivider.style.bottom = 0;
+            _gutterDivider.style.right = 0;
+            _gutterDivider.style.width = 1;
+            _gutterDivider.style.backgroundColor = _dividerColor;
+            _gutter.Add(_gutterDivider);
+
+            // 正文区：TextField 与两条提示带都在这里，坐标以它为准（不含行号槽）
+            _content = new VisualElement { name = "mm-editor-content" };
+            _content.style.flexGrow = 1;
+            _content.style.flexDirection = FlexDirection.Column;
+            _content.style.minWidth = 0;
+            Add(_content);
 
             _field = new TextField { multiline = true };
             _field.AddToClassList("mm-editor");
             _field.style.flexGrow = 1;
             _field.style.whiteSpace = WhiteSpace.Normal;
 
-            _field.RegisterValueChangedCallback(evt => TextChanged?.Invoke(evt.newValue));
+            _field.RegisterValueChangedCallback(evt =>
+            {
+                _mapDirty = true;
+                TextChanged?.Invoke(evt.newValue);
+            });
 
             // 引擎默认聚焦描边与设计语言冲突：聚焦时把内部所有元素的边框清零
             _field.RegisterCallback<FocusInEvent>(_ =>
@@ -58,9 +133,25 @@ namespace DeniaMd.EditorUI
                 foreach (var v in _field.Query<VisualElement>().ToList()) ZeroBorder(v);
             });
 
-            Add(_field);
+            _content.Add(_field);
 
-            // 命中提示带：画在文字之上、不吃点击。查找跳转时用它标出「就在这一行」
+            // 当前行高亮：画在文字之上（TextField 自己有底色，画在下面会被盖住），
+            // 半透明淡色，不吃点击，随内容一起滚动
+            _lineBand = new VisualElement { name = "mm-editor-current-line", pickingMode = PickingMode.Ignore };
+            _lineBand.style.position = Position.Absolute;
+            _lineBand.style.left = 0;
+            _lineBand.style.right = 0;
+            _lineBand.style.top = 0;
+            _lineBand.style.height = 18;
+            _lineBand.style.display = DisplayStyle.None;
+            _lineBand.style.backgroundColor = _currentLineColor;
+            _lineBand.style.borderTopLeftRadius = 4;
+            _lineBand.style.borderTopRightRadius = 4;
+            _lineBand.style.borderBottomLeftRadius = 4;
+            _lineBand.style.borderBottomRightRadius = 4;
+            _content.Add(_lineBand);
+
+            // 命中提示带：查找跳转时用它标出「就在这一行」
             _hitBand = new VisualElement { name = "mm-editor-hit", pickingMode = PickingMode.Ignore };
             _hitBand.style.position = Position.Absolute;
             _hitBand.style.left = 0;
@@ -72,7 +163,11 @@ namespace DeniaMd.EditorUI
             _hitBand.style.borderTopRightRadius = 4;
             _hitBand.style.borderBottomLeftRadius = 4;
             _hitBand.style.borderBottomRightRadius = 4;
-            Add(_hitBand);
+            _content.Add(_hitBand);
+
+            // 行号/高亮跟随：光标移动、滚动、窗口改宽都没有事件可靠地覆盖到，
+            // 统一在 16ms 的节拍里比对几个数（都是读字段，不做排版），有变化才动
+            schedule.Execute(Tick).Every(16);
         }
 
         private static void ZeroBorder(VisualElement e)
@@ -81,6 +176,22 @@ namespace DeniaMd.EditorUI
             e.style.borderBottomWidth = 0;
             e.style.borderLeftWidth = 0;
             e.style.borderRightWidth = 0;
+        }
+
+        /// <summary>
+        /// 行号槽与当前行高亮的三处颜色。EditorUI 不依赖 Theme，
+        /// 颜色由宿主按当前皮肤令牌传进来。
+        /// </summary>
+        public void SetChrome(Color gutterText, Color divider, Color currentLine)
+        {
+            _gutterTextColor = gutterText;
+            _dividerColor = divider;
+            _currentLineColor = currentLine;
+
+            _gutterDivider.style.backgroundColor = divider;
+            _lineBand.style.backgroundColor = currentLine;
+            foreach (var label in _numbers) label.style.color = gutterText;
+            _bandLine = -1;   // 强制下一次重画当前行
         }
 
         public TextField Field => _field;
@@ -92,6 +203,7 @@ namespace DeniaMd.EditorUI
             {
                 if (_field.value == value) return;
                 _field.SetValueWithoutNotify(value ?? string.Empty);
+                _mapDirty = true;
                 TextChanged?.Invoke(_field.value);
             }
         }
@@ -164,7 +276,7 @@ namespace DeniaMd.EditorUI
             // 这里补掉这一行，提示带才落在命中行上而不是下一行
             if (start > 0 && text[start - 1] != '\n') top -= lineHeight;
 
-            // 换到「本元素」的坐标系：_editor 与内部文本元素都在同一段滚动内容里，
+            // 换到「本元素」的坐标系：_content 与内部文本元素都在同一段滚动内容里，
             // 世界坐标相减即本地偏移，不受滚动位置影响
             top += textElement.worldBound.yMin - worldBound.yMin + pad.paddingTop;
 
@@ -182,11 +294,17 @@ namespace DeniaMd.EditorUI
         }
 
         /// <summary>取输入区那个 TextElement：TextField 内部还有一个隐藏的 label，
-        /// 它没有布局（宽高 NaN），按「有真实宽度」挑</summary>
+        /// 它没有布局（宽高 NaN），按「有真实宽度」挑。查到就缓存，避免每帧遍历子树。</summary>
         private TextElement FindInputText()
         {
+            if (_input != null && _input.panel != null) return _input;
+
             foreach (var candidate in _field.Query<TextElement>().ToList())
-                if (!float.IsNaN(candidate.layout.width) && candidate.layout.width > 1f) return candidate;
+            {
+                if (float.IsNaN(candidate.layout.width) || candidate.layout.width <= 1f) continue;
+                _input = candidate;
+                return _input;
+            }
             return null;
         }
 
@@ -196,6 +314,253 @@ namespace DeniaMd.EditorUI
         /// </summary>
         private static float MeasureHeight(TextElement element, string text, float width)
             => element.MeasureTextSize(text, width, MeasureMode.AtMost, 0, MeasureMode.Undefined).y;
+
+        // ==================== 行位置表 ====================
+
+        private void Tick()
+        {
+
+            var element = FindInputText();
+            if (element == null) return;
+
+            // 宽度变了（拖分隔线、调窗口、换字体）就要重排；滚动不会改 contentRect，不会误触
+            if (Mathf.Abs(element.contentRect.width - _mapWidth) > 0.5f) _mapDirty = true;
+
+            if (_mapDirty)
+            {
+                // 大文档不做逐键重建：等手停下来再算，避免连续输入时每帧几千次排版测量
+                var interval = Text.Length > 40000 ? 0.12 : 0.0;
+                var now = Time.realtimeSinceStartupAsDouble;
+                if (interval <= 0.0 || now - _lastRebuildAt >= interval)
+                {
+                    _lastRebuildAt = now;
+                    if (DeniaMd.Core.PerfProbe.Enabled)
+                    {
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        RebuildLineMap(element);
+                        sw.Stop();
+                        DeniaMd.Core.PerfProbe.LogRebuild(sw.Elapsed.TotalMilliseconds, _lineCount);
+                    }
+                    else
+                    {
+                        RebuildLineMap(element);
+                    }
+                }
+            }
+
+            UpdateGutterWindow();
+            UpdateCurrentLineBand();
+        }
+
+        private void RebuildLineMap(TextElement element)
+        {
+            var width = element.contentRect.width;
+            if (!(width > 1f) || element.contentRect.height <= 1f) return;   // 还没排版，下一帧再试
+
+            var text = Text;
+            var fontSize = element.resolvedStyle.fontSize;
+            if (!(fontSize > 1f)) fontSize = 14f;
+
+            // 行高：单行与两行的高度差（与 RevealRange 同一口径）
+            var lineHeight = MeasureHeight(element, "A\nA", width) - MeasureHeight(element, "A", width);
+            if (!(lineHeight > 1f)) lineHeight = fontSize * 1.5f;
+
+            var count = 1;
+            for (var i = 0; i < text.Length; i++) if (text[i] == '\n') count++;
+
+            EnsureCapacity(count);
+
+            var starts = 0;
+            _lineStarts[starts++] = 0;
+            for (var i = 0; i < text.Length; i++) if (text[i] == '\n') _lineStarts[starts++] = i + 1;
+
+            var y = 0f;
+            for (var i = 0; i < count; i++)
+            {
+                var begin = _lineStarts[i];
+                var end = i + 1 < count ? _lineStarts[i + 1] - 1 : text.Length;
+                var length = Mathf.Max(0, end - begin);
+
+                // 只有「按全角字符算都塞不下一行」的行才真去排版测量：普通 Markdown 行远小于这个宽度，
+                // 10 万字符的文档里这条捷径能省掉绝大部分 MeasureTextSize。
+                // 不用「平均字宽」去估 —— 估低了会把折行误判成单行，行号会整体错位，宁可多测几行
+                var height = lineHeight;
+                if (length * fontSize > width * 0.97f)
+                {
+                    var measured = MeasureHeight(element, text.Substring(begin, length), width);
+                    if (measured > 1f) height = measured;
+                }
+
+                _lineTops[i] = y;
+                _lineHeights[i] = height;
+                y += height;
+            }
+
+            // 与真实排版高度对齐：累加出来的总高和 contentRect 有系统偏差时按比例分摊，
+            // 否则文档一长，行号会越往下越偏（实测每行差零点几像素，一百行就差一行）
+            var real = element.contentRect.height;
+            if (real > 1f && y > 1f && Mathf.Abs(real - y) > 1.5f)
+            {
+                var k = real / y;
+                for (var i = 0; i < count; i++)
+                {
+                    _lineTops[i] *= k;
+                    _lineHeights[i] *= k;
+                }
+            }
+
+            var pad = element.resolvedStyle;
+            _textOriginY = element.worldBound.yMin - worldBound.yMin + pad.paddingTop;
+
+            _lineCount = count;
+            _mapWidth = width;
+            _mapDirty = false;
+
+            UpdateGutterWidth();
+            _winFrom = -1;                 // 行数/位置都换了，强制重画可见窗口
+            UpdateGutterWindow();
+            UpdateCurrentLineBand(force: true);
+        }
+
+        private void EnsureCapacity(int count)
+        {
+            if (_lineTops.Length >= count && _lineHeights.Length >= count && _lineStarts.Length >= count) return;
+
+            var size = Mathf.Max(64, Mathf.NextPowerOfTwo(count));
+            Array.Resize(ref _lineTops, size);
+            Array.Resize(ref _lineHeights, size);
+            Array.Resize(ref _lineStarts, size);
+        }
+
+        private void UpdateGutterWidth()
+        {
+            var digits = Mathf.Max(2, _lineCount.ToString().Length);
+            if (digits == _gutterDigits) return;
+
+            _gutterDigits = digits;
+            _gutter.style.width = GutterPadLeft + digits * GutterDigitWidth + GutterGap;
+
+            // 槽变宽 → 正文可用宽度变了 → 得按新宽度重排一次（下一次 Tick 会做）
+            _mapWidth = -1f;
+            _mapDirty = true;
+        }
+
+        /// <summary>行号虚拟化：只给视口里的行放 Label，池子按需长。</summary>
+        private void UpdateGutterWindow()
+        {
+            if (_lineCount <= 0) return;
+
+            // 切换模式会把编辑器搬到另一个面板里，缓存的祖先滚动容器会失效，这里补一次
+            if (_scroll == null || _scroll.panel == null)
+                _scroll = this.GetFirstAncestorOfType<ScrollView>();
+            var scroll = _scroll;
+            var top = 0f;
+            var viewHeight = 0f;
+            if (scroll != null)
+            {
+                top = scroll.scrollOffset.y;
+                viewHeight = scroll.contentViewport.layout.height;
+            }
+            if (!(viewHeight > 1f)) viewHeight = layout.height;
+            if (!(viewHeight > 1f)) return;
+
+            var from = LineAt(top);
+            var to = Mathf.Min(_lineCount - 1, LineAt(top + viewHeight));
+            if (from == _winFrom && to == _winTo) return;
+
+            _winFrom = from;
+            _winTo = to;
+
+            var need = to - from + 1;
+            while (_numbers.Count < need) _numbers.Add(CreateNumberLabel());
+
+            for (var i = 0; i < _numbers.Count; i++)
+            {
+                var label = _numbers[i];
+                var line = from + i;
+                if (line > to)
+                {
+                    label.style.display = DisplayStyle.None;
+                    continue;
+                }
+
+                label.style.display = DisplayStyle.Flex;
+                label.text = (line + 1).ToString();
+                label.style.color = _gutterTextColor;
+                label.style.top = _textOriginY + _lineTops[line];
+                label.style.height = Mathf.Max(8f, _lineHeights[line]);
+            }
+        }
+
+        private Label CreateNumberLabel()
+        {
+            var label = new Label { pickingMode = PickingMode.Ignore, name = "mm-editor-lineno" };
+            label.style.position = Position.Absolute;
+            label.style.left = 0;
+            label.style.right = GutterGap;
+            label.style.marginLeft = 0;
+            label.style.marginRight = 0;
+            label.style.paddingLeft = 0;
+            label.style.paddingRight = 0;
+            label.style.fontSize = GutterFontSize;
+            label.style.unityTextAlign = TextAnchor.MiddleRight;
+            label.style.color = _gutterTextColor;
+            _gutter.Add(label);
+            return label;
+        }
+
+        /// <summary>给定内容内的 y，返回它落在第几个逻辑行（0 起）。</summary>
+        private int LineAt(float y)
+        {
+            var low = 0;
+            var high = _lineCount - 1;
+            while (low < high)
+            {
+                var mid = (low + high) / 2;
+                if (_lineTops[mid] + _lineHeights[mid] * 0.5f < y) low = mid + 1;
+                else high = mid;
+            }
+            return low;
+        }
+
+        /// <summary>给定字符偏移，返回它所在的逻辑行（0 起）。</summary>
+        private int LineIndexOf(int index)
+        {
+            if (_lineCount <= 0) return -1;
+
+            var low = 0;
+            var high = _lineCount - 1;
+            while (low < high)
+            {
+                var mid = (low + high + 1) / 2;
+                if (_lineStarts[mid] <= index) low = mid;
+                else high = mid - 1;
+            }
+            return low;
+        }
+
+        private void UpdateCurrentLineBand(bool force = false)
+        {
+            var selection = _field.textSelection;
+            var caret = selection?.cursorIndex ?? -1;
+            var line = caret < 0 ? -1 : LineIndexOf(caret);
+
+            if (!force && line == _bandLine) return;
+            _bandLine = line;
+
+            if (line < 0 || line >= _lineCount || _lineCount <= 0)
+            {
+                _lineBand.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _lineBand.style.display = DisplayStyle.Flex;
+            _lineBand.style.top = _textOriginY + _lineTops[line];
+            _lineBand.style.height = Mathf.Max(6f, _lineHeights[line]);
+            _lineBand.style.backgroundColor = _currentLineColor;
+        }
+
+        // ==================== 格式命令 ====================
 
         /// <summary>对当前选区/光标应用一个 Markdown 格式。</summary>
         public void ApplyFormat(MarkdownFormat format)

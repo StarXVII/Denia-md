@@ -1642,6 +1642,11 @@ namespace DeniaMd.Shell
 
             _editor = new MarkdownEditor();
             _editor.TextChanged += OnEditorTextChanged;
+            // 行号槽与当前行高亮的配色：EditorUI 不依赖 Theme，颜色由壳层按皮肤令牌传进去
+            _editor.SetChrome(
+                ColorUtil.WithAlpha(T.InkDark, 0.42f),
+                ColorUtil.WithAlpha(T.InkDark, 0.12f),
+                ColorUtil.WithAlpha(T.Accent, 0.17f));
 
             // 编辑器自己不带滚动容器，包一层与阅读模式相同的 ScrollView
             _editorScroll = new ScrollView(ScrollViewMode.Vertical);
@@ -2603,11 +2608,16 @@ namespace DeniaMd.Shell
 
         private void OnEditorTextChanged(string text)
         {
+            var perf = PerfProbe.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
+
             _lastEditUtc = DateTime.UtcNow;
             _model.SetText(text);
             _currentText = text;
             UpdateTitle();
             UpdateStatus();
+
+            if (perf != null)
+                PerfProbe.LogEdit(perf.Elapsed.TotalMilliseconds, text.Length);
 
             // 分栏模式下延迟重渲染，避免每敲一个字就整篇重排
             if (_mode != AppMode.Split) return;
