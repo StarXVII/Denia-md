@@ -631,7 +631,20 @@ namespace DeniaMd.Shell
             card.style.borderBottomColor = border;
             card.style.borderLeftColor = border;
             card.style.borderRightColor = border;
+            // 装饰图要超出卡片右下角，靠这个裁掉溢出部分
+            card.style.overflow = Overflow.Hidden;
             card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+
+            // 右下角 Q 版小人物：放在最前面（底层），内容区透明，
+            // 空处能透出来、有内容的行自然盖住它
+            var chibi = new VisualElement { pickingMode = PickingMode.Ignore };
+            chibi.style.position = Position.Absolute;
+            chibi.style.right = -10;
+            chibi.style.bottom = -12;
+            chibi.style.width = 140;
+            chibi.style.height = 112;
+            Ui.SetBackground(chibi, "UI/base/char_chibi_bust");
+            card.Add(chibi);
 
             // 标题行
             var header = Ui.Row();
