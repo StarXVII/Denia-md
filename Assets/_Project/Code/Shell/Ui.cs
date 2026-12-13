@@ -575,53 +575,6 @@ namespace DeniaMd.Shell
                 : new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
         }
 
-        /// <summary>
-        /// 九宫格拉伸：圆角矩形当背景时用它，只拉中间那条，圆角不会被拉变形。
-        /// <para>
-        /// <paramref name="slice"/> 是四边各自保留的像素数，取素材圆角半径再略大一点。
-        /// </para>
-        /// </summary>
-        public static void SetSliced(VisualElement e, string resourcePath, int slice, float scale = 1f)
-        {
-            if (string.IsNullOrEmpty(resourcePath)) return;
-
-            var tex = Resources.Load<Texture2D>(resourcePath);
-            if (tex == null)
-            {
-                Debug.LogWarning("[Ui] 缺少贴图 Resources/" + resourcePath);
-                return;
-            }
-
-            e.style.backgroundImage = new StyleBackground(tex);
-            e.style.unitySliceLeft = slice;
-            e.style.unitySliceRight = slice;
-            e.style.unitySliceTop = slice;
-            e.style.unitySliceBottom = slice;
-            e.style.unitySliceScale = scale;
-            e.style.unitySliceType = SliceType.Sliced;
-        }
-
-        /// <summary>
-        /// 按「目标高度 / 原图高度」自动算切片缩放。
-        /// <para>
-        /// 胶囊按钮的圆头半径等于半高，直接切 12 会把圆头切坏；
-        /// 切「半径」再整体缩放到目标高度，形状才是对的。
-        /// </para>
-        /// </summary>
-        public static void SetSlicedAuto(VisualElement e, string resourcePath, int slice, float targetHeight)
-        {
-            var tex = Resources.Load<Texture2D>(resourcePath);
-            var scale = tex == null || tex.height == 0 ? 1f : targetHeight / tex.height;
-            SetSliced(e, resourcePath, slice, scale);
-        }
-
-        public static int TextureHeight(string resourcePath)
-        {
-            if (string.IsNullOrEmpty(resourcePath)) return 0;
-            var tex = Resources.Load<Texture2D>(resourcePath);
-            return tex == null ? 0 : tex.height;
-        }
-
         /// <summary>取贴图宽高比；缺失时返回 1。</summary>
         public static float TextureAspect(string resourcePath)
         {
