@@ -65,7 +65,9 @@ namespace DeniaMd.Platform
 
                 if (!string.IsNullOrEmpty(title)) dialog.SetTitle(title);
 
-                var spec = new[] { new FilterSpec("Markdown 文档", "*." + extension) };
+                // extension 里带 * 时当成完整通配（如 "*.png;*.jpg"），否则补成 "*.<ext>"
+                var pattern = extension.Contains("*") ? extension : "*." + extension;
+                var spec = new[] { new FilterSpec("可选文件", pattern) };
                 dialog.SetFileTypes((uint)spec.Length, spec);
 
                 if (save && !string.IsNullOrEmpty(suggestedName)) dialog.SetFileName(suggestedName);

@@ -152,6 +152,15 @@ namespace DeniaMd.Shell
         private DateTime _lastEditUtc = DateTime.UtcNow;
         private string _lastDraftText;
         private VisualElement _profileRow;
+
+        // ---- 个人资料 ----
+        private Settings.SettingsStore _settings;
+        private Texture2D _avatarTexture;
+        private Label _profileNameLabel;        // 侧栏
+        private VisualElement _profileAvatar;   // 侧栏
+        private VisualElement _panelAvatar;     // 「我的」卡片
+        private Label _panelNameLabel;
+        private Label _panelSignLabel;
         private VisualElement _myPanel;
         private VisualElement _previewHost;
         private VisualElement _scrollTrack;
@@ -242,6 +251,9 @@ namespace DeniaMd.Shell
             RegisterShortcuts();
             UpdateTitle();
 
+            // 资料要等 _settings 初始化完、侧栏标签建好之后再刷
+            ApplyProfile();
+
             // 启动即把焦点给根，让快捷键立刻可用；点了可聚焦控件时不要抢
             void EnsureRootFocus()
             {
@@ -258,6 +270,10 @@ namespace DeniaMd.Shell
             // 自动保存草稿：放缓存目录，崩溃/强杀后下次启动能捞回来
             if (Core.Services.HasStorage)
             {
+                _settings = new Settings.SettingsStore(Core.Services.Storage.ConfigDir);
+                _settings.Load();
+                _avatarTexture = _settings.LoadAvatarTexture();
+
                 _draft = new Document.DraftStore(Core.Services.Storage.CacheDir);
                 _recentStore = new Document.RecentStore(Core.Services.Storage.ConfigDir);
                 _sessionStore = new Document.SessionStore(Core.Services.Storage.ConfigDir);
@@ -573,27 +589,36 @@ namespace DeniaMd.Shell
         /// <summary>调试用：<c>-denia-menu [序号]</c> 启动即展开指定菜单，供菜单回归截图。</summary>
         public void DebugOpenMenu(int index = 0) => OpenMenu(index);
 
+        /// <summary>调试用：打开用户名输入框，截图用。</summary>
+        public void DebugOpenNameInput()
+        {
+            OpenSettings();
+            SelectSettingsTab(0);
+            EditProfileText(false);
+        }
+
         /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片，供截图回归。</summary>
         public void DebugOpenMyPanel() => ToggleMyPanel();
 
         private VisualElement _settingsLayer;
         private VisualElement _settingsBody;
-        private readonly List<Label> _settingsTabs = new List<Label>();
+        private readonly List<VisualElement> _settingsTabPills = new List<VisualElement>();
+        private readonly List<VisualElement> _settingsTabRoots = new List<VisualElement>();
+        private readonly List<Label> _settingsTabLabels = new List<Label>();
+        private readonly List<VisualElement> _settingsTabSparks = new List<VisualElement>();
         private Label _assocStatusLabel;
         private int _settingsTab;
 
+        private const string SettingsArt = "UI/settings/";
+        private const float SettingsCardH = 90f;
+        private const float SettingsCardTallH = 132f;
         private static readonly string[] SettingsTabNames = { "个人资料", "外观", "编辑器", "文件", "关于" };
+        private static readonly string[] SettingsTabIcons =
+            { "icon_user", "icon_palette", "icon_edit", "icon_folder", "icon_info" };
 
         /// <summary>
-        /// 设置面板。
-        /// <para>
-        /// 刻意**不用素材图**做底：菜单那套是「切好的背景图 + 烘死的文字」，
-        /// 一加条目就错位（帮助菜单就栽在这上面）。这里全部代码绘制。
-        /// </para>
-        /// <para>
-        /// 目前只有「文件 → 默认打开方式」是通的，其余条目先把架子搭好，
-        /// 按钮点了提示「还没接入」，功能逐步填。
-        /// </para>
+        /// 设置面板：奶油底大窗 + 图标页签 + 卡片行，美术全部来自 <c>UI/settings/</c>。
+        /// 文字仍是代码排版（素材只供壳），卡片高度固定，条目增减时不会错位堆叠。
         /// </summary>
         private void OpenSettings()
         {
@@ -610,77 +635,79 @@ namespace DeniaMd.Shell
             layer.style.justifyContent = Justify.Center;
             layer.RegisterCallback<ClickEvent>(_ => CloseSettings());
 
-            var card = new VisualElement();
-            card.style.width = 560;
-            card.style.height = 560;
-            card.style.paddingTop = T.SpacingL;
-            card.style.paddingBottom = T.SpacingL;
-            card.style.paddingLeft = T.SpacingL;
-            card.style.paddingRight = T.SpacingL;
-            card.style.backgroundColor = T.SurfaceLight;
-            card.style.borderTopLeftRadius = 16;
-            card.style.borderTopRightRadius = 16;
-            card.style.borderBottomLeftRadius = 16;
-            card.style.borderBottomRightRadius = 16;
-            card.style.borderTopWidth = 1;
-            card.style.borderBottomWidth = 1;
-            card.style.borderLeftWidth = 1;
-            card.style.borderRightWidth = 1;
-            var border = ColorUtil.WithAlpha(T.InkDark, 0.16f);
-            card.style.borderTopColor = border;
-            card.style.borderBottomColor = border;
-            card.style.borderLeftColor = border;
-            card.style.borderRightColor = border;
-            // 装饰图要超出卡片右下角，靠这个裁掉溢出部分
-            card.style.overflow = Overflow.Hidden;
-            card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+            var panel = new VisualElement { name = "mm-settings-panel" };
+            panel.style.width = 700;
+            panel.style.height = 640;
+            panel.style.paddingTop = 24;
+            panel.style.paddingBottom = 30;
+            panel.style.paddingLeft = 28;
+            panel.style.paddingRight = 28;
+            Ui.SetSlicedBackground(panel, SettingsArt + "panel_settings", 34, 34, 34, 34);
+            panel.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
 
-            // 右下角 Q 版小人物：放在最前面（底层），内容区透明，
-            // 空处能透出来、有内容的行自然盖住它
+            // 面板占窗口约 55% 宽 / 72% 高，居中留出四周背景
+            layer.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                var w = Mathf.Clamp(evt.newRect.width * 0.55f, 540f, 820f);
+                var h = Mathf.Clamp(evt.newRect.height * 0.72f, 460f, 720f);
+                panel.style.width = w;
+                panel.style.height = h;
+            });
+
+            // 左下角 Q 版人物与星芒：先加进面板当底，内容空处透出来、有内容处自然盖住
             var chibi = new VisualElement { pickingMode = PickingMode.Ignore };
             chibi.style.position = Position.Absolute;
-            chibi.style.left = 6;
-            chibi.style.bottom = -16;
+            chibi.style.left = 50;
+            chibi.style.bottom = 22;
             chibi.style.width = 96;
             chibi.style.height = 77;
-            Ui.SetBackground(chibi, "UI/base/char_chibi_bust");
-            card.Add(chibi);
+            Ui.SetBackground(chibi, SettingsArt + "char_chibi_bust");
+            panel.Add(chibi);
 
-            // 标题行
-            var header = Ui.Row();
-            header.style.alignItems = Align.Center;
-            header.style.marginBottom = T.SpacingM;
+            var footSpark = new VisualElement { pickingMode = PickingMode.Ignore };
+            footSpark.style.position = Position.Absolute;
+            footSpark.style.left = 56;
+            footSpark.style.bottom = 106;
+            footSpark.style.width = 13;
+            footSpark.style.height = 13;
+            Ui.SetBackground(footSpark, SettingsArt + "deco_sparkles_pink");
+            panel.Add(footSpark);
 
-            var title = Ui.Text("设置", "mm-text--strong");
-            title.style.fontSize = T.BodySize + 4;
-            title.style.color = T.InkDark;
-            title.style.flexGrow = 1;
-            header.Add(title);
+            panel.Add(BuildSettingsHeader());
+            panel.Add(BuildSettingsTabBar());
 
-            var close = new Label("✕");
-            close.style.fontSize = T.BodySize;
-            close.style.color = ColorUtil.WithAlpha(T.InkDark, 0.55f);
-            close.style.paddingLeft = 8;
-            close.style.paddingRight = 8;
-            close.RegisterCallback<ClickEvent>(_ => CloseSettings());
-            header.Add(close);
-            card.Add(header);
+            // 内容区可滚动；原生滚动条藏掉，用自绘覆盖层（素材取色 + 代码胶囊）。
+            // 覆盖层挂在 bodyWrap 上而不是 ScrollView 上：ScrollView 根自带裁剪，
+            // 绝对定位子元素会被一起裁掉（编辑器的滚动条就是这么做的）。
+            var bodyWrap = new VisualElement { name = "mm-settings-body" };
+            bodyWrap.style.flexGrow = 1;
+            bodyWrap.style.minHeight = 0;
+            panel.Add(bodyWrap);
 
-            card.Add(BuildSettingsTabBar());
-
-            // 内容区可滚动：条目会越加越多，固定高度必然被切
             var scroll = new ScrollView(ScrollViewMode.Vertical);
             scroll.style.flexGrow = 1;
             scroll.style.minHeight = 0;
-            scroll.style.marginTop = T.SpacingM;
+            scroll.style.marginTop = 8;
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
 
             _settingsBody = scroll.contentContainer;
-            _settingsBody.style.paddingRight = 4;
-            card.Add(scroll);
+            _settingsBody.style.paddingRight = 8;
+            bodyWrap.Add(scroll);
+            BuildSettingsScrollOverlay(bodyWrap, scroll);
 
-            layer.Add(card);
+            var footer = Ui.Row();
+            footer.style.flexShrink = 0;
+            footer.style.justifyContent = Justify.FlexEnd;
+            footer.style.marginTop = 8;
+            footer.style.paddingRight = 2;
+            footer.Add(ChipConfirm("确定", CloseSettings));
+            var cancel = ChipCancel("取消", CloseSettings);
+            cancel.style.marginLeft = 10;
+            footer.Add(cancel);
+            panel.Add(footer);
+
+            layer.Add(panel);
             _root.Add(layer);
             layer.BringToFront();
             _settingsLayer = layer;
@@ -688,46 +715,204 @@ namespace DeniaMd.Shell
             SelectSettingsTab(0);
         }
 
-        /// <summary>
-        /// 页签栏。
-        /// <para>
-        /// 高亮用页签**自身的下边框**，不用「一个绝对定位的指示条去追位置」——
-        /// 后者要等布局算完才能摆，时序一错就看不到（第一版就是这么丢的）。
-        /// </para>
-        /// </summary>
+        private VisualElement BuildSettingsHeader()
+        {
+            var header = Ui.Row();
+            header.style.flexShrink = 0;
+
+            header.Add(IconArt(SettingsArt + "icon_settings", 27));
+
+            var title = Ui.Text("设置", "mm-text--strong");
+            title.style.fontSize = 24;
+            title.style.color = T.InkDark;
+            title.style.marginLeft = 9;
+            header.Add(title);
+
+            var spark = IconArt(SettingsArt + "deco_sparkles_dark", 14);
+            spark.style.marginLeft = 5;
+            spark.style.marginTop = -10;
+            spark.style.alignSelf = Align.FlexStart;
+            header.Add(spark);
+
+            var spacer = new VisualElement();
+            spacer.style.flexGrow = 1;
+            header.Add(spacer);
+            header.Add(BuildSettingsClose());
+
+            return header;
+        }
+
+        private VisualElement BuildSettingsClose()
+        {
+            var ink = T.InkDark;
+            var circle = new VisualElement();
+            circle.style.width = 38;
+            circle.style.height = 38;
+            circle.style.borderTopLeftRadius = 999;
+            circle.style.borderTopRightRadius = 999;
+            circle.style.borderBottomLeftRadius = 999;
+            circle.style.borderBottomRightRadius = 999;
+            circle.style.borderTopWidth = 2;
+            circle.style.borderBottomWidth = 2;
+            circle.style.borderLeftWidth = 2;
+            circle.style.borderRightWidth = 2;
+            circle.style.borderTopColor = ink;
+            circle.style.borderBottomColor = ink;
+            circle.style.borderLeftColor = ink;
+            circle.style.borderRightColor = ink;
+            circle.style.backgroundColor = ColorUtil.Parse("#F6D3DF", Color.white);
+            circle.style.alignItems = Align.Center;
+            circle.style.justifyContent = Justify.Center;
+            circle.Add(IconArt(SettingsArt + "icon_close", 15));
+
+            circle.RegisterCallback<ClickEvent>(_ => CloseSettings());
+            circle.RegisterCallback<PointerEnterEvent>(_ => circle.style.opacity = 0.82f);
+            circle.RegisterCallback<PointerLeaveEvent>(_ => circle.style.opacity = 1f);
+            return circle;
+        }
+
+        /// <summary>贴图小件：方形占位、Contain 保比例，不参与点选。</summary>
+        private static VisualElement IconArt(string resourcePath, float size)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore };
+            e.style.width = size;
+            e.style.height = size;
+            Ui.SetBackground(e, resourcePath);
+            return e;
+        }
+
+        /// <summary>页签栏：图标 + 文字，选中时垫粉色胶囊贴图并在右侧点一颗粉色星芒。</summary>
         private VisualElement BuildSettingsTabBar()
         {
-            _settingsTabs.Clear();
+            _settingsTabPills.Clear();
+            _settingsTabRoots.Clear();
+            _settingsTabLabels.Clear();
+            _settingsTabSparks.Clear();
 
             var bar = Ui.Column();
             bar.style.flexShrink = 0;
 
             var row = Ui.Row();
-            row.style.alignItems = Align.Center;
+            row.style.marginTop = 10;
 
             for (var i = 0; i < SettingsTabNames.Length; i++)
             {
                 var index = i;
-                var tab = new Label(SettingsTabNames[i]);
-                tab.style.fontSize = T.BodySize - 1;
-                tab.style.marginRight = 20;
-                tab.style.paddingBottom = 6;
-                tab.style.borderBottomWidth = 2.5f;
-                tab.style.borderBottomColor = Color.clear;
+                var tab = new VisualElement();
+                tab.style.flexDirection = FlexDirection.Row;
+                tab.style.alignItems = Align.Center;
+                tab.style.height = 32;
+                tab.style.paddingLeft = 10;
+                tab.style.paddingRight = 10;
+                tab.style.marginRight = 10;
                 tab.RegisterCallback<ClickEvent>(_ => SelectSettingsTab(index));
-                _settingsTabs.Add(tab);
+                tab.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    if (_settingsTab != index) tab.style.opacity = 0.72f;
+                });
+                tab.RegisterCallback<PointerLeaveEvent>(_ => tab.style.opacity = 1f);
+
+                var pill = new VisualElement { pickingMode = PickingMode.Ignore };
+                pill.style.position = Position.Absolute;
+                pill.style.left = 0;
+                pill.style.top = 0;
+                pill.style.right = 0;
+                pill.style.bottom = 0;
+                Ui.SetSlicedBackground(pill, SettingsArt + "tab_pill", 15, 0, 15, 0);
+                pill.style.display = DisplayStyle.None;
+                tab.Add(pill);
+
+                tab.Add(IconArt(SettingsArt + SettingsTabIcons[i], 17));
+
+                var label = Ui.Text(SettingsTabNames[i]);
+                label.style.fontSize = 14;
+                label.style.marginLeft = 6;
+                tab.Add(label);
+
+                var spark = IconArt(SettingsArt + "deco_sparkles_pink", 12);
+                spark.style.marginLeft = 3;
+                spark.style.marginTop = -5;
+                spark.style.alignSelf = Align.FlexStart;
+                spark.style.display = DisplayStyle.None;
+                tab.Add(spark);
+
+                _settingsTabRoots.Add(tab);
+                _settingsTabPills.Add(pill);
+                _settingsTabLabels.Add(label);
+                _settingsTabSparks.Add(spark);
                 row.Add(tab);
             }
-
             bar.Add(row);
 
-            // 整条细线：页签之间的分隔
-            var rail = new VisualElement();
-            rail.style.height = 1;
-            rail.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.08f);
-            bar.Add(rail);
+            var sep = new VisualElement { pickingMode = PickingMode.Ignore };
+            sep.style.height = 3;
+            sep.style.marginTop = 4;
+            Ui.SetBackground(sep, SettingsArt + "panel_separator_dashed", stretch: true);
+            bar.Add(sep);
 
             return bar;
+        }
+
+        private void BuildSettingsScrollOverlay(VisualElement host, ScrollView scroll)
+        {
+            var (overlay, track, thumb) = CreateScrollbarVisual(host);
+
+            void UpdateBar()
+            {
+                var viewH = scroll.contentViewport.layout.height;
+                var trackH = host.layout.height;
+                var contentH = _settingsBody?.layout.height ?? 0f;
+                if (!(viewH > 0f) || !(trackH > 0f) || float.IsNaN(contentH)) return;
+
+                var overflow = contentH > viewH + 1f;
+                overlay.style.display = overflow ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!overflow) return;
+
+                var thumbH = Mathf.Clamp(trackH * viewH / contentH, 30f, trackH);
+                var range = Mathf.Max(0f, trackH - thumbH);
+                var maxScroll = Mathf.Max(1f, contentH - viewH);
+                var ratio = Mathf.Clamp01(scroll.scrollOffset.y / maxScroll);
+
+                thumb.style.height = thumbH;
+                thumb.style.top = ratio * range;
+            }
+
+            var dragging = false;
+            var dragStartY = 0f;
+            var dragStartTop = 0f;
+
+            thumb.RegisterCallback<PointerDownEvent>(e =>
+            {
+                dragging = true;
+                dragStartY = e.position.y;
+                dragStartTop = thumb.layout.y;
+                thumb.CapturePointer(e.pointerId);
+                e.StopPropagation();
+            });
+            thumb.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (!dragging || !thumb.HasPointerCapture(e.pointerId)) return;
+
+                var trackH = host.layout.height;
+                var range = trackH - thumb.layout.height;
+                if (range <= 0) return;
+
+                var top = Mathf.Clamp(dragStartTop + (e.position.y - dragStartY), 0, range);
+                var viewH = scroll.contentViewport.layout.height;
+                var contentH = _settingsBody?.layout.height ?? 0f;
+                var max = Mathf.Max(0f, contentH - viewH);
+                scroll.scrollOffset = new Vector2(scroll.scrollOffset.x, max * (top / range));
+            });
+            thumb.RegisterCallback<PointerUpEvent>(e =>
+            {
+                dragging = false;
+                thumb.ReleasePointer(e.pointerId);
+            });
+
+            scroll.verticalScroller.valueChanged += _ => UpdateBar();
+            scroll.RegisterCallback<GeometryChangedEvent>(_ => UpdateBar());
+            _settingsBody.RegisterCallback<GeometryChangedEvent>(_ => UpdateBar());
+            host.schedule.Execute(UpdateBar).Every(60);
         }
 
         private void SelectSettingsTab(int index)
@@ -735,12 +920,18 @@ namespace DeniaMd.Shell
             if (index < 0 || index >= SettingsTabNames.Length) return;
             _settingsTab = index;
 
-            for (var i = 0; i < _settingsTabs.Count; i++)
+            for (var i = 0; i < _settingsTabLabels.Count; i++)
             {
                 var active = i == index;
-                _settingsTabs[i].style.color = active ? T.Accent : ColorUtil.WithAlpha(T.InkDark, 0.55f);
-                _settingsTabs[i].style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
-                _settingsTabs[i].style.borderBottomColor = active ? T.Accent : Color.clear;
+                _settingsTabPills[i].style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
+                _settingsTabSparks[i].style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
+
+                // 点击后指针还压在该页签上，进入时的 hover 变暗不会收到 Leave，这里补回
+                if (active) _settingsTabRoots[i].style.opacity = 1f;
+
+                var label = _settingsTabLabels[i];
+                label.style.color = active ? T.InkDark : ColorUtil.WithAlpha(T.InkDark, 0.72f);
+                label.style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
             }
 
             _settingsBody.Clear();
@@ -760,48 +951,81 @@ namespace DeniaMd.Shell
 
         private void BuildProfilePage()
         {
-            SettingsRow("头像", "点击更换，自动居中裁成方形", "更换", null);
-            SettingsRow("用户名", "显示在侧栏「我的」卡片与标题栏", "未命名", null);
-            SettingsRow("一句话签名", "卡片上的一行小字，可留空", "未设置", null);
+            var profile = _settings?.Current?.profile;
+
+            // 头像：右边显示当前头像 + 更换按钮
+            var right = Ui.Row();
+
+            var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
+            thumb.style.width = 48;
+            thumb.style.height = 48;
+            thumb.style.flexShrink = 0;
+            ApplyAvatarTo(thumb);
+            right.Add(thumb);
+
+            var change = ChipPink("更换", PickAvatar, leadingIcon: "icon_camera");
+            change.style.marginLeft = 10;
+            right.Add(change);
+
+            SettingsRow("头像", "点击更换，会自动复制到配置目录", right, "icon_user");
+
+            SettingsRow("用户名", "显示在侧栏与「我的」卡片",
+                ChipPink(string.IsNullOrWhiteSpace(profile?.displayName) ? "未命名" : profile.displayName,
+                    () => EditProfileText(false), trailingIcon: "icon_pencil"), "icon_tag");
+
+            SettingsRow("一句话签名", "卡片上的一行小字，可留空",
+                ChipPink(string.IsNullOrWhiteSpace(profile?.signature) ? "未设置" : profile.signature,
+                    () => EditProfileText(true), trailingIcon: "icon_pencil"), "icon_pen_nib");
         }
 
         private void BuildAppearancePage()
         {
-            SettingsRow("皮肤", $"当前：{T.Meta?.name ?? "默认"}", "切换", null);
-            SettingsRow("背景图", "替换窗格底图，可调不透明度与蒙版", "跟随皮肤", null);
-            SettingsRow("正文区装饰图", "替换右侧立绘，随阅读进度上下平移", "跟随皮肤", null);
-            SettingsRow("正文字号", "80% – 150%", "100%", null);
-            SettingsRow("减少动效", "关掉切换与滚动的过渡动画", "关", null);
+            SettingsRow("皮肤", $"当前：{T.Meta?.name ?? "默认"}",
+                ChipPink("切换", () => Notify("「皮肤」还没接入"), leadingIcon: "icon_swap"), "icon_palette");
+            SettingsRow("背景图", "替换窗格底图，可调不透明度与蒙版",
+                ChipCream("跟随皮肤", () => Notify("「背景图」还没接入")), "icon_image");
+            SettingsRow("正文区装饰图", "替换右侧立绘，随阅读进度上下平移",
+                ChipCream("跟随皮肤", () => Notify("「正文区装饰图」还没接入")), "deco_sparkles_dark");
+            SettingsRow("正文字号", "80% – 150%", BuildFontSizeChip(), "icon_typography_aa");
+            SettingsRow("减少动效", "关掉切换与滚动的过渡动画",
+                ChipGray("关", () => Notify("「减少动效」还没接入")), "icon_lightning");
         }
 
         private void BuildEditorPage()
         {
-            SettingsRow("行高", "正文行距倍率", "1.7", null);
-            SettingsRow("自动保存草稿间隔", "编辑停顿多久后写草稿", "30 秒", null);
-            SettingsRow("默认打开模式", "打开文档时进入阅读 / 编辑 / 分栏", "阅读", null);
-            SettingsRow("Tab 宽度", "制表符按几个空格显示", "4", null);
+            SettingsRow("行高", "正文行距倍率",
+                ChipPink("1.7", () => Notify("「行高」还没接入")), "icon_sort_list");
+            SettingsRow("自动保存草稿间隔", "编辑停顿多久后写草稿",
+                ChipPink("30 秒", () => Notify("「自动保存草稿间隔」还没接入")), "icon_timer");
+            SettingsRow("默认打开模式", "打开文档时进入阅读 / 编辑 / 分栏",
+                ChipPink("阅读", () => Notify("「默认打开模式」还没接入")), "icon_book");
+            SettingsRow("Tab 宽度", "制表符按几个空格显示",
+                ChipPink("4", () => Notify("「Tab 宽度」还没接入")), "icon_indent");
         }
 
         private void BuildFilePage()
         {
             // 唯一已接入的功能
-            var row = SettingsRow("默认打开方式", null, null, null);
+            var row = SettingsRow("默认打开方式", null, null, "icon_file", tall: true);
 
             _assocStatusLabel = Ui.Text(string.Empty, "mm-text--muted");
             _assocStatusLabel.style.whiteSpace = WhiteSpace.Normal;
-            _assocStatusLabel.style.fontSize = T.Caption;
-            _assocStatusLabel.style.marginBottom = T.SpacingS;
+            _assocStatusLabel.style.fontSize = 11.5f;
+            _assocStatusLabel.style.marginTop = 4;
+            _assocStatusLabel.style.marginLeft = 24;
             row.Add(_assocStatusLabel);
 
             var hint = Ui.Text("Windows 不允许程序把自己静默设为默认，点完还要在系统设置里选一次。",
                 "mm-text--caption");
             hint.style.whiteSpace = WhiteSpace.Normal;
-            hint.style.fontSize = T.Caption;
+            hint.style.fontSize = 11;
             hint.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
-            hint.style.marginBottom = T.SpacingS;
+            hint.style.marginTop = 2;
+            hint.style.marginLeft = 24;
+            hint.style.marginBottom = 9;
             row.Add(hint);
 
-            var button = MakePill("设为默认", true, () =>
+            var button = ChipMagenta("设为默认", () =>
             {
                 var message = Platform.FileAssociation.StartSetup();
                 SecureLog.Info("[Assoc] " + message);
@@ -809,88 +1033,387 @@ namespace DeniaMd.Shell
                 Notify(message);
             });
             button.style.alignSelf = Align.FlexStart;
+            button.style.marginLeft = 24;
             row.Add(button);
 
             RefreshAssocStatus();
 
-            SettingsRow("启动时", "上次打开的文档 / 空白 / 指定文件", "上次文档", null);
-            SettingsRow("最近打开条数", "侧栏历史记录最多显示几条", "8", null);
-            SettingsRow("默认编码", "打开与保存时使用的编码", "UTF-8", null);
+            SettingsRow("启动时", "上次打开的文档 / 空白 / 指定文件",
+                ChipPink("上次文档", () => Notify("「启动时」还没接入")), "icon_rocket");
+            SettingsRow("最近打开条数", "侧栏历史记录最多显示几条",
+                ChipPink("8", () => Notify("「最近打开条数」还没接入")), "icon_history");
+            SettingsRow("默认编码", "打开与保存时使用的编码",
+                ChipPink("UTF-8", () => Notify("「默认编码」还没接入")), "icon_code_file");
         }
 
         private void BuildAboutPage()
         {
-            SettingsRow("版本", $"{AppInfo.ProductName} {AppInfo.Version}", null, null);
-            SettingsRow("皮肤", T.Meta?.name ?? "默认", null, null);
-            SettingsRow("许可证", "MIT", null, null);
-            SettingsRow("第三方", "Markdig / Unity UI Toolkit", null, null);
+            SettingsRow("版本", $"{AppInfo.ProductName} {AppInfo.Version}",
+                ChipPink(AppInfo.Version, null), "icon_info");
+            SettingsRow("皮肤", T.Meta?.name ?? "默认",
+                ChipPink(T.Meta?.name ?? "默认", null), "icon_palette");
+            SettingsRow("许可证", "MIT", ChipPink("MIT", null), "icon_certificate");
+            SettingsRow("第三方", "Markdig / Unity UI Toolkit",
+                ChipPink("Markdig / Unity UI Toolkit", null), "icon_plugin");
         }
 
         // ==================== 行与控件 ====================
 
         /// <summary>
-        /// 一条设置项。右侧 <paramref name="value"/> 是当前值的文字占位；
-        /// <paramref name="onClick"/> 为 null 时按「还没接入」处理。
+        /// 一条设置卡片。右侧 <paramref name="right"/> 是取值胶囊/头像组；
+        /// 返回左列，方便「文件」页继续往下追加状态与按钮。
         /// </summary>
-        private VisualElement SettingsRow(string title, string description, string value, Action onClick)
+        private VisualElement SettingsRow(string title, string description, VisualElement right,
+            string icon, bool tall = false)
         {
-            var row = Ui.Column();
-            row.style.marginBottom = T.SpacingM;
+            var card = new VisualElement();
+            card.style.height = tall ? SettingsCardTallH : SettingsCardH;
+            card.style.flexShrink = 0;
+            card.style.marginBottom = 5;
+            card.style.paddingLeft = 18;
+            card.style.paddingRight = 14;
+            card.style.paddingTop = 10;
+            card.style.paddingBottom = 8;
+            Ui.SetSlicedBackground(card, SettingsArt + (tall ? "card_tall" : "card_slim"), 28, 0, 28, 0);
+
+            var row = Ui.Row();
+            row.style.flexGrow = 1;
+            row.style.alignItems = Align.Center;
+
+            var left = Ui.Column();
+            left.style.flexGrow = 1;
+            left.style.minWidth = 0;
 
             var head = Ui.Row();
-            head.style.alignItems = Align.Center;
-
-            var label = Ui.Text(title, "mm-text--strong");
-            label.style.fontSize = T.BodySize - 1;
-            label.style.color = T.InkDark;
-            label.style.flexGrow = 1;
-            head.Add(label);
-
-            if (!string.IsNullOrEmpty(value))
+            if (!string.IsNullOrEmpty(icon))
             {
-                var pill = MakePill(value, false, onClick ?? (() => Notify($"「{title}」还没接入")));
-                head.Add(pill);
+                var ic = IconArt(SettingsArt + icon, 18);
+                ic.style.marginRight = 6;
+                head.Add(ic);
             }
 
-            row.Add(head);
+            var label = Ui.Text(title, "mm-text--strong");
+            label.style.fontSize = 15;
+            label.style.color = T.InkDark;
+            head.Add(label);
+            left.Add(head);
 
             if (!string.IsNullOrEmpty(description))
             {
                 var desc = Ui.Text(description, "mm-text--caption");
                 desc.style.whiteSpace = WhiteSpace.Normal;
-                desc.style.fontSize = T.Caption;
-                desc.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
-                row.Add(desc);
+                desc.style.fontSize = 11.5f;
+                desc.style.color = ColorUtil.WithAlpha(T.InkDark, 0.55f);
+                desc.style.marginTop = 2;
+                if (!string.IsNullOrEmpty(icon)) desc.style.marginLeft = 24;
+                left.Add(desc);
             }
 
-            _settingsBody.Add(row);
-            return row;
+            row.Add(left);
+
+            if (right != null)
+            {
+                right.style.marginLeft = 10;
+                row.Add(right);
+            }
+
+            card.Add(row);
+            _settingsBody.Add(card);
+            return left;
         }
 
-        private Button MakePill(string text, bool primary, Action onClick)
+        /// <summary>胶囊壳：高度与左右切片按素材给定，内容水平居中。</summary>
+        private static VisualElement ChipShell(string art, float height, float sliceL, float sliceR, float padX)
         {
-            var button = new Button(onClick) { text = text };
-            button.style.height = 26;
-            button.style.paddingLeft = T.SpacingM;
-            button.style.paddingRight = T.SpacingM;
+            var chip = new VisualElement();
+            chip.style.height = height;
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.justifyContent = Justify.Center;
+            chip.style.paddingLeft = padX;
+            chip.style.paddingRight = padX;
+            chip.style.flexShrink = 0;
+            Ui.SetSlicedBackground(chip, SettingsArt + art, sliceL, 0, sliceR, 0);
+            return chip;
+        }
+
+        private static void MakeClickable(VisualElement chip, Action onClick)
+        {
+            chip.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+                onClick?.Invoke();
+            });
+            if (onClick == null) return;
+            chip.RegisterCallback<PointerEnterEvent>(_ => chip.style.opacity = 0.85f);
+            chip.RegisterCallback<PointerLeaveEvent>(_ => chip.style.opacity = 1f);
+        }
+
+        private static Label ChipText(VisualElement chip, string text, float fontSize, Color color)
+        {
+            var label = Ui.Text(text);
+            label.style.fontSize = fontSize;
+            label.style.color = color;
+            chip.Add(label);
+            return label;
+        }
+
+        private static void AddChipIcon(VisualElement chip, string icon, float size, bool leading, float gap = 5f)
+        {
+            if (string.IsNullOrEmpty(icon)) return;
+            var e = IconArt(SettingsArt + icon, size);
+            e.style.marginLeft = leading ? 0 : gap;
+            e.style.marginRight = leading ? gap : 0;
+            chip.Add(e);
+        }
+
+        // ==================== 个人资料 ====================
+
+        /// <summary>把资料刷到三处：侧栏、我的卡片、（设置页靠重画刷新）。</summary>
+        private void ApplyProfile()
+        {
+            var profile = _settings?.Current?.profile;
+            var name = string.IsNullOrWhiteSpace(profile?.displayName) ? T.AppName : profile.displayName.Trim();
+            var sign = profile?.signature ?? string.Empty;
+
+            if (_profileNameLabel != null) _profileNameLabel.text = name;
+            if (_panelNameLabel != null) _panelNameLabel.text = name;
+            if (_panelSignLabel != null) _panelSignLabel.text = sign;
+
+            ApplyAvatarTo(_profileAvatar);
+            ApplyAvatarTo(_panelAvatar);
+        }
+
+        /// <summary>把当前头像贴到指定元素上；没设过就回退到应用自带那张。</summary>
+        private void ApplyAvatarTo(VisualElement avatar)
+        {
+            if (avatar == null) return;
+
+            if (_avatarTexture != null)
+            {
+                avatar.style.backgroundImage = new StyleBackground(_avatarTexture);
+                avatar.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+                return;
+            }
+
+            Ui.SetBackground(avatar, "UI/my-panel/avatar_my_circle");
+        }
+
+        /// <summary>选头像：弹图片对话框 → 复制进配置目录 → 落盘 → 全局刷新。</summary>
+        private void PickAvatar()
+        {
+            if (_settings == null)
+            {
+                Notify("设置还没就绪");
+                return;
+            }
+
+            var path = FilePickerFactory.Current.PickOpenFile("选择头像", "*.png;*.jpg;*.jpeg;*.webp;*.bmp");
+            if (string.IsNullOrEmpty(path)) return;
+
+            var relative = _settings.ImportAvatar(path);
+            if (string.IsNullOrEmpty(relative))
+            {
+                Notify("这个文件不是可用的图片");
+                return;
+            }
+
+            _settings.Current.profile.avatarFile = relative;
+            _settings.Save();
+
+            _avatarTexture = _settings.LoadAvatarTexture();
+            ApplyProfile();
+            SelectSettingsTab(_settingsTab);
+            Notify("头像已更新");
+        }
+
+        /// <summary>改用户名 / 签名：弹输入框，确认后落盘并刷新。</summary>
+        private void EditProfileText(bool signature)
+        {
+            if (_settings == null) return;
+
+            var profile = _settings.Current.profile;
+            var initial = signature ? profile.signature : profile.displayName;
+
+            ShowTextInput(
+                signature ? "一句话签名" : "用户名",
+                signature ? "留空则不显示" : "显示在侧栏与「我的」卡片",
+                initial,
+                signature ? 40 : 20,
+                value =>
+                {
+                    if (signature) profile.signature = value;
+                    else profile.displayName = value;
+
+                    _settings.Save();
+                    ApplyProfile();
+                    SelectSettingsTab(_settingsTab);
+                });
+        }
+
+        /// <summary>单行文本输入弹窗，复用确认弹窗那层遮罩。</summary>
+        private void ShowTextInput(string title, string hint, string initial, int maxLength, Action<string> onCommit)
+        {
+            CloseConfirm();
+
+            var layer = new VisualElement { name = "mm-input" };
+            layer.style.position = Position.Absolute;
+            layer.style.left = 0;
+            layer.style.top = 0;
+            layer.style.right = 0;
+            layer.style.bottom = 0;
+            layer.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.34f);
+            layer.style.alignItems = Align.Center;
+            layer.style.justifyContent = Justify.Center;
+            layer.RegisterCallback<ClickEvent>(_ => CloseConfirm());
+
+            var card = new VisualElement();
+            card.style.width = 400;
+            card.style.paddingTop = 18;
+            card.style.paddingBottom = 14;
+            card.style.paddingLeft = 20;
+            card.style.paddingRight = 20;
+            card.style.backgroundColor = T.SurfaceLight;
+            card.style.borderTopLeftRadius = 14;
+            card.style.borderTopRightRadius = 14;
+            card.style.borderBottomLeftRadius = 14;
+            card.style.borderBottomRightRadius = 14;
+            card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+
+            var heading = Ui.Text(title, "mm-text--strong");
+            heading.style.fontSize = 16;
+            heading.style.color = T.InkDark;
+            heading.style.marginBottom = 3;
+            card.Add(heading);
+
+            var desc = Ui.Text(hint, "mm-text--caption");
+            desc.style.fontSize = 11.5f;
+            desc.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
+            desc.style.marginBottom = 10;
+            card.Add(desc);
+
+            var field = new TextField { maxLength = maxLength, value = initial ?? string.Empty };
+            field.style.marginBottom = 14;
+            card.Add(field);
+
+            var row = Ui.Row();
+            row.style.justifyContent = Justify.FlexEnd;
+
+            var cancel = new Button(() => CloseConfirm()) { text = "取消" };
+            StyleDialogButton(cancel, false);
+            cancel.style.marginRight = 8;
+            row.Add(cancel);
+
+            var ok = new Button(() =>
+            {
+                var value = field.value?.Trim() ?? string.Empty;
+                CloseConfirm();
+                onCommit?.Invoke(value);
+            })
+            { text = "确定" };
+            StyleDialogButton(ok, true);
+            row.Add(ok);
+
+            card.Add(row);
+            layer.Add(card);
+            _root.Add(layer);
+            layer.BringToFront();
+            _confirmLayer = layer;
+
+            // 直接 Enter 提交
+            field.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter) return;
+                var value = field.value?.Trim() ?? string.Empty;
+                CloseConfirm();
+                onCommit?.Invoke(value);
+                evt.StopPropagation();
+            });
+
+            field.schedule.Execute(() => field.Focus()).ExecuteLater(30);
+        }
+
+        private void StyleDialogButton(Button button, bool primary)
+        {
+            button.style.height = 30;
+            button.style.paddingLeft = 16;
+            button.style.paddingRight = 16;
             button.style.borderTopLeftRadius = 8;
             button.style.borderTopRightRadius = 8;
             button.style.borderBottomLeftRadius = 8;
             button.style.borderBottomRightRadius = 8;
-            button.style.fontSize = T.Caption;
+            button.style.fontSize = 12;
+            button.style.backgroundColor = primary ? T.Accent : ColorUtil.WithAlpha(T.InkDark, 0.06f);
+            button.style.color = primary ? Color.white : T.InkDark;
+        }
 
-            if (primary)
-            {
-                button.style.backgroundColor = T.Accent;
-                button.style.color = Color.white;
-            }
-            else
-            {
-                button.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.06f);
-                button.style.color = ColorUtil.WithAlpha(T.InkDark, 0.75f);
-            }
+        private VisualElement ChipPink(string text, Action onClick,
+            string leadingIcon = null, string trailingIcon = null)
+        {
+            var chip = ChipShell("chip_pink", 26, 13, 13, 13);
+            AddChipIcon(chip, leadingIcon, 12, leading: true);
+            ChipText(chip, text, 11.5f, T.InkDark);
+            AddChipIcon(chip, trailingIcon, 11, leading: false);
+            MakeClickable(chip, onClick);
+            return chip;
+        }
 
-            return button;
+        private VisualElement ChipCream(string text, Action onClick)
+        {
+            var chip = ChipShell("chip_cream", 28, 15, 15, 12);
+            ChipText(chip, text, 11.5f, ColorUtil.WithAlpha(T.InkDark, 0.8f));
+            MakeClickable(chip, onClick);
+            return chip;
+        }
+
+        private VisualElement ChipGray(string text, Action onClick)
+        {
+            var chip = ChipShell("chip_gray", 26, 13, 13, 13);
+            ChipText(chip, text, 11.5f, ColorUtil.WithAlpha(T.InkDark, 0.65f));
+            MakeClickable(chip, onClick);
+            return chip;
+        }
+
+        private VisualElement ChipMagenta(string text, Action onClick)
+        {
+            var chip = ChipShell("chip_magenta", 28, 13, 13, 14);
+            ChipText(chip, text, 12, Color.white);
+            MakeClickable(chip, onClick);
+            return chip;
+        }
+
+        /// <summary>确定：右段是烘在素材上的星芒，文字略向左让位。</summary>
+        private VisualElement ChipConfirm(string text, Action onClick)
+        {
+            var chip = ChipShell("btn_confirm", 34, 15, 38, 0);
+            chip.style.width = 112;
+            chip.style.paddingRight = 22;
+            var label = ChipText(chip, text, 15, T.InkDark);
+            label.style.unityFontStyleAndWeight = FontStyle.Bold;
+            MakeClickable(chip, onClick);
+            return chip;
+        }
+
+        private VisualElement ChipCancel(string text, Action onClick)
+        {
+            var chip = ChipShell("btn_cancel", 34, 15, 15, 0);
+            chip.style.width = 90;
+            var label = ChipText(chip, text, 15, T.InkDark);
+            label.style.unityFontStyleAndWeight = FontStyle.Bold;
+            MakeClickable(chip, onClick);
+            return chip;
+        }
+
+        private VisualElement BuildFontSizeChip()
+        {
+            var chip = ChipShell("chip_cream", 28, 15, 15, 11);
+            chip.Add(IconArt(SettingsArt + "icon_minus", 11));
+            var value = ChipText(chip, "100%", 11.5f, T.InkDark);
+            value.style.marginLeft = 8;
+            value.style.marginRight = 8;
+            chip.Add(IconArt(SettingsArt + "icon_plus", 12));
+            MakeClickable(chip, () => Notify("「正文字号」还没接入"));
+            return chip;
         }
 
         private void RefreshAssocStatus()
@@ -910,7 +1433,10 @@ namespace DeniaMd.Shell
             _settingsLayer.RemoveFromHierarchy();
             _settingsLayer = null;
             _settingsBody = null;
-            _settingsTabs.Clear();
+            _settingsTabPills.Clear();
+            _settingsTabRoots.Clear();
+            _settingsTabLabels.Clear();
+            _settingsTabSparks.Clear();
             _assocStatusLabel = null;
         }
 
@@ -1429,13 +1955,15 @@ namespace DeniaMd.Shell
             avatar.style.flexShrink = 0;
             avatar.style.marginRight = T.SpacingS;
             row.Add(avatar);
+            _profileAvatar = avatar;
 
             var texts = Ui.Column();
             texts.style.justifyContent = Justify.Center;
 
             // 名字用真正的 Bold 字面（NotoSansSC-Bold）；FontStyle.Bold 在没有粗体面的
             // 字体上不生效，只会渲染成常规体
-            texts.Add(Ui.Text(T.AppName, "mm-profile__name"));
+            _profileNameLabel = Ui.Text(T.AppName, "mm-profile__name");
+            texts.Add(_profileNameLabel);
             texts.Add(Ui.Text(T.VersionLabel, "mm-profile__version"));
 
             row.Add(texts);
@@ -1488,13 +2016,23 @@ namespace DeniaMd.Shell
             avatar.style.marginRight = 12;
             Ui.SetBackground(avatar, "UI/my-panel/avatar_my_circle");
             body.Add(avatar);
+            _panelAvatar = avatar;
 
             var texts = Ui.Column();
             texts.style.justifyContent = Justify.Center;
-            texts.Add(PanelImage("UI/my-panel/label_username", 21));
-            var version = PanelImage("UI/my-panel/label_version", 12);
-            version.style.marginTop = 2;
-            texts.Add(version);
+
+            // 用户名原来是烘死在 label_username 图里的，改不了；
+            // 换成真文字才能跟着设置走
+            _panelNameLabel = Ui.Text(T.AppName, "mm-profile__name");
+            texts.Add(_panelNameLabel);
+
+            _panelSignLabel = Ui.Text(string.Empty, "mm-profile__version");
+            _panelSignLabel.style.marginTop = 2;
+            _panelSignLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            _panelSignLabel.style.overflow = Overflow.Hidden;
+            _panelSignLabel.style.textOverflow = TextOverflow.Ellipsis;
+            texts.Add(_panelSignLabel);
+
             body.Add(texts);
 
             card.Add(body);
@@ -1537,6 +2075,9 @@ namespace DeniaMd.Shell
             overlay.RegisterCallback<PointerDownEvent>(Dismiss);
             host.Add(overlay);
             _myPanel = overlay;
+
+            // 卡片是懒建的，标签刚创建完，把当前资料填进去
+            ApplyProfile();
 
             // 落位：贴在用户块上方，越界时往回收
             void Place()

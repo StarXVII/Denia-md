@@ -97,6 +97,7 @@ namespace DeniaMd.Shell
                 RunRenderTwice(shell);
                 RunCloseConfirm(shell);
                 RunOpenSettings(shell);
+                RunNameInput(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
 
@@ -378,6 +379,24 @@ namespace DeniaMd.Shell
             catch
             {
                 // 参数异常忽略
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-input</c> 打开用户名输入框。</summary>
+        private static void RunNameInput(AppShell shell)
+        {
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                {
+                    if (!string.Equals(a, "-denia-input", StringComparison.OrdinalIgnoreCase)) continue;
+                    shell.DebugOpenNameInput();
+                    return;
+                }
+            }
+            catch
+            {
+                // 调试参数异常不影响启动
             }
         }
 

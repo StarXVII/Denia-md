@@ -9,6 +9,7 @@
         "DeniaMd.Markdown",
         "DeniaMd.Theme",
         "DeniaMd.Document",
+        "DeniaMd.Settings",
         "DeniaMd.Shell",
         "DeniaMd.EditorUI"
     ],

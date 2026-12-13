@@ -7,7 +7,8 @@
         "DeniaMd.Theme",
         "DeniaMd.Markdown",
         "DeniaMd.Document",
-        "DeniaMd.EditorUI"
+        "DeniaMd.EditorUI",
+        "DeniaMd.Settings"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

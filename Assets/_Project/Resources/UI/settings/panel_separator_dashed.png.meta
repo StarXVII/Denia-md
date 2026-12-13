@@ -1,0 +1,2314 @@
+fileFormatVersion: 2
+guid: 0a3bb4d2ad8e6634988bcad0004761bf
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -5864691275400099641
+    second: panel_separator_dashed_0
+  - first:
+      213: 4189891095500540828
+    second: panel_separator_dashed_1
+  - first:
+      213: 8241143314109472253
+    second: panel_separator_dashed_2
+  - first:
+      213: 7991134882862117514
+    second: panel_separator_dashed_3
+  - first:
+      213: -409048731861255911
+    second: panel_separator_dashed_4
+  - first:
+      213: 8606874810796331749
+    second: panel_separator_dashed_5
+  - first:
+      213: -7265734560901916231
+    second: panel_separator_dashed_6
+  - first:
+      213: 1974578720444908651
+    second: panel_separator_dashed_7
+  - first:
+      213: 2558721736944740680
+    second: panel_separator_dashed_8
+  - first:
+      213: -136541988326330152
+    second: panel_separator_dashed_9
+  - first:
+      213: 3135491272144442050
+    second: panel_separator_dashed_10
+  - first:
+      213: -6183754307632549656
+    second: panel_separator_dashed_11
+  - first:
+      213: -2942706114142281446
+    second: panel_separator_dashed_12
+  - first:
+      213: 2426738948141517001
+    second: panel_separator_dashed_13
+  - first:
+      213: 6042685841622562962
+    second: panel_separator_dashed_14
+  - first:
+      213: -3452288374010676018
+    second: panel_separator_dashed_15
+  - first:
+      213: 2738227237919282899
+    second: panel_separator_dashed_16
+  - first:
+      213: 6834252049549872067
+    second: panel_separator_dashed_17
+  - first:
+      213: -5936322174938771140
+    second: panel_separator_dashed_18
+  - first:
+      213: -813218224394206778
+    second: panel_separator_dashed_19
+  - first:
+      213: -8533553729119179895
+    second: panel_separator_dashed_20
+  - first:
+      213: -7985692088078151208
+    second: panel_separator_dashed_21
+  - first:
+      213: 1698103665603522427
+    second: panel_separator_dashed_22
+  - first:
+      213: 5162412957337867643
+    second: panel_separator_dashed_23
+  - first:
+      213: 6844899146393988379
+    second: panel_separator_dashed_24
+  - first:
+      213: -3014830015622137736
+    second: panel_separator_dashed_25
+  - first:
+      213: -1891592591240385548
+    second: panel_separator_dashed_26
+  - first:
+      213: 7115087937999712951
+    second: panel_separator_dashed_27
+  - first:
+      213: -5296342576710646671
+    second: panel_separator_dashed_28
+  - first:
+      213: 2558461609340836865
+    second: panel_separator_dashed_29
+  - first:
+      213: -909341745554835977
+    second: panel_separator_dashed_30
+  - first:
+      213: -8181029246378949191
+    second: panel_separator_dashed_31
+  - first:
+      213: -1732506932054838925
+    second: panel_separator_dashed_32
+  - first:
+      213: 6774015489610244195
+    second: panel_separator_dashed_33
+  - first:
+      213: 7477201751663232917
+    second: panel_separator_dashed_34
+  - first:
+      213: -1499061590893296124
+    second: panel_separator_dashed_35
+  - first:
+      213: -4972119788181647374
+    second: panel_separator_dashed_36
+  - first:
+      213: -6432433061295803976
+    second: panel_separator_dashed_37
+  - first:
+      213: -8666993342068407224
+    second: panel_separator_dashed_38
+  - first:
+      213: -1853401738529850175
+    second: panel_separator_dashed_39
+  - first:
+      213: -899508435363496236
+    second: panel_separator_dashed_40
+  - first:
+      213: 7956740443221615010
+    second: panel_separator_dashed_41
+  - first:
+      213: -5398486170921527698
+    second: panel_separator_dashed_42
+  - first:
+      213: 2834620552621809481
+    second: panel_separator_dashed_43
+  - first:
+      213: -6408315383463763519
+    second: panel_separator_dashed_44
+  - first:
+      213: 5918706481834267306
+    second: panel_separator_dashed_45
+  - first:
+      213: 2272975658500108819
+    second: panel_separator_dashed_46
+  - first:
+      213: 8048135968430432297
+    second: panel_separator_dashed_47
+  - first:
+      213: 5769757716252767920
+    second: panel_separator_dashed_48
+  - first:
+      213: -1555630320012721542
+    second: panel_separator_dashed_49
+  - first:
+      213: -1319602672800700765
+    second: panel_separator_dashed_50
+  - first:
+      213: 2019072500742982147
+    second: panel_separator_dashed_51
+  - first:
+      213: -5093246219817299052
+    second: panel_separator_dashed_52
+  - first:
+      213: -3587007160715116396
+    second: panel_separator_dashed_53
+  - first:
+      213: -1173144309532839038
+    second: panel_separator_dashed_54
+  - first:
+      213: -3540299318613861172
+    second: panel_separator_dashed_55
+  - first:
+      213: 3274957273871514715
+    second: panel_separator_dashed_56
+  - first:
+      213: -2951084558195314103
+    second: panel_separator_dashed_57
+  - first:
+      213: -6509051622879756830
+    second: panel_separator_dashed_58
+  - first:
+      213: -2340030775417195690
+    second: panel_separator_dashed_59
+  - first:
+      213: 5625648519707401164
+    second: panel_separator_dashed_60
+  - first:
+      213: 9214585755792875719
+    second: panel_separator_dashed_61
+  - first:
+      213: 4312516815617734186
+    second: panel_separator_dashed_62
+  - first:
+      213: 2998579338403364622
+    second: panel_separator_dashed_63
+  - first:
+      213: 301121618450313091
+    second: panel_separator_dashed_64
+  - first:
+      213: 8833344965330451552
+    second: panel_separator_dashed_65
+  - first:
+      213: -1108612716160304860
+    second: panel_separator_dashed_66
+  - first:
+      213: -7458144579428476825
+    second: panel_separator_dashed_67
+  - first:
+      213: -3085608204817995253
+    second: panel_separator_dashed_68
+  - first:
+      213: -5306027167116702928
+    second: panel_separator_dashed_69
+  - first:
+      213: -1327591232023691908
+    second: panel_separator_dashed_70
+  - first:
+      213: 4222487061872389605
+    second: panel_separator_dashed_71
+  - first:
+      213: -2126466563026792075
+    second: panel_separator_dashed_72
+  - first:
+      213: 8817692482528726234
+    second: panel_separator_dashed_73
+  - first:
+      213: -1346462511107411250
+    second: panel_separator_dashed_74
+  - first:
+      213: -7366002127375650868
+    second: panel_separator_dashed_75
+  - first:
+      213: -5400567248748322548
+    second: panel_separator_dashed_76
+  - first:
+      213: 4697198710319751538
+    second: panel_separator_dashed_77
+  - first:
+      213: 6140627319628262142
+    second: panel_separator_dashed_78
+  - first:
+      213: -1521878129070691627
+    second: panel_separator_dashed_79
+  - first:
+      213: 5665390888500285103
+    second: panel_separator_dashed_80
+  - first:
+      213: -1316186184218588030
+    second: panel_separator_dashed_81
+  - first:
+      213: 2726763785547393018
+    second: panel_separator_dashed_82
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: iOS
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: panel_separator_dashed_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7c8c1748b5e6c9ea0800000000000000
+      internalID: -5864691275400099641
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_1
+      rect:
+        serializedVersion: 2
+        x: 17
+        y: 0
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c9bc1ea90cb752a30800000000000000
+      internalID: 4189891095500540828
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_2
+      rect:
+        serializedVersion: 2
+        x: 34
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dfd94944e2c6e5270800000000000000
+      internalID: 8241143314109472253
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_3
+      rect:
+        serializedVersion: 2
+        x: 52
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a82ba3d46d636ee60800000000000000
+      internalID: 7991134882862117514
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_4
+      rect:
+        serializedVersion: 2
+        x: 68
+        y: 0
+        width: 17
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 919f5997854c25af0800000000000000
+      internalID: -409048731861255911
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_5
+      rect:
+        serializedVersion: 2
+        x: 86
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5e2d5cb0a03c17770800000000000000
+      internalID: 8606874810796331749
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_6
+      rect:
+        serializedVersion: 2
+        x: 104
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9b9992199ecea2b90800000000000000
+      internalID: -7265734560901916231
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_7
+      rect:
+        serializedVersion: 2
+        x: 122
+        y: 0
+        width: 35
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b640a2d62ec176b10800000000000000
+      internalID: 1974578720444908651
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_8
+      rect:
+        serializedVersion: 2
+        x: 156
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 84969a1fcd7628320800000000000000
+      internalID: 2558721736944740680
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_9
+      rect:
+        serializedVersion: 2
+        x: 171
+        y: 0
+        width: 19
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8d032e8f8c7ea1ef0800000000000000
+      internalID: -136541988326330152
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_10
+      rect:
+        serializedVersion: 2
+        x: 189
+        y: 0
+        width: 19
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2c2d18013b0838b20800000000000000
+      internalID: 3135491272144442050
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_11
+      rect:
+        serializedVersion: 2
+        x: 209
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8e0354b5834ee2aa0800000000000000
+      internalID: -6183754307632549656
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_12
+      rect:
+        serializedVersion: 2
+        x: 227
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a11ed2c51686927d0800000000000000
+      internalID: -2942706114142281446
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_13
+      rect:
+        serializedVersion: 2
+        x: 244
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9c8849647328da120800000000000000
+      internalID: 2426738948141517001
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_14
+      rect:
+        serializedVersion: 2
+        x: 261
+        y: 0
+        width: 53
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 298f137e1ceebd350800000000000000
+      internalID: 6042685841622562962
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_15
+      rect:
+        serializedVersion: 2
+        x: 313
+        y: 0
+        width: 20
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: eccf1ecc3020710d0800000000000000
+      internalID: -3452288374010676018
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_16
+      rect:
+        serializedVersion: 2
+        x: 332
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3d65a764a23200620800000000000000
+      internalID: 2738227237919282899
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_17
+      rect:
+        serializedVersion: 2
+        x: 349
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3cbc7e6970428de50800000000000000
+      internalID: 6834252049549872067
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_18
+      rect:
+        serializedVersion: 2
+        x: 366
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c3110821f62fd9da0800000000000000
+      internalID: -5936322174938771140
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_19
+      rect:
+        serializedVersion: 2
+        x: 384
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6c10c12655ed6b4f0800000000000000
+      internalID: -813218224394206778
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_20
+      rect:
+        serializedVersion: 2
+        x: 402
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 98b2428981ab29980800000000000000
+      internalID: -8533553729119179895
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_21
+      rect:
+        serializedVersion: 2
+        x: 419
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8d1547c1b5f1d2190800000000000000
+      internalID: -7985692088078151208
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_22
+      rect:
+        serializedVersion: 2
+        x: 437
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b7f26147940e09710800000000000000
+      internalID: 1698103665603522427
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_23
+      rect:
+        serializedVersion: 2
+        x: 454
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b755ff9ab3394a740800000000000000
+      internalID: 5162412957337867643
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_24
+      rect:
+        serializedVersion: 2
+        x: 472
+        y: 0
+        width: 19
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b1d20300287fdfe50800000000000000
+      internalID: 6844899146393988379
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_25
+      rect:
+        serializedVersion: 2
+        x: 489
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 87838a4f21c2926d0800000000000000
+      internalID: -3014830015622137736
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_26
+      rect:
+        serializedVersion: 2
+        x: 507
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4fb2b537f86bfb5e0800000000000000
+      internalID: -1891592591240385548
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_27
+      rect:
+        serializedVersion: 2
+        x: 524
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7b2b32248ceddb260800000000000000
+      internalID: 7115087937999712951
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_28
+      rect:
+        serializedVersion: 2
+        x: 541
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 174826adc7c9f76b0800000000000000
+      internalID: -5296342576710646671
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_29
+      rect:
+        serializedVersion: 2
+        x: 559
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 10c1c34474b718320800000000000000
+      internalID: 2558461609340836865
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_30
+      rect:
+        serializedVersion: 2
+        x: 577
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7f535c4108e5163f0800000000000000
+      internalID: -909341745554835977
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_31
+      rect:
+        serializedVersion: 2
+        x: 595
+        y: 0
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9b54080de35277e80800000000000000
+      internalID: -8181029246378949191
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_32
+      rect:
+        serializedVersion: 2
+        x: 612
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 37138ffdf16e4f7e0800000000000000
+      internalID: -1732506932054838925
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_33
+      rect:
+        serializedVersion: 2
+        x: 629
+        y: 0
+        width: 17
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 36066319233220e50800000000000000
+      internalID: 6774015489610244195
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_34
+      rect:
+        serializedVersion: 2
+        x: 647
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 597c0d1906b54c760800000000000000
+      internalID: 7477201751663232917
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_35
+      rect:
+        serializedVersion: 2
+        x: 665
+        y: 0
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4068f5aec63423be0800000000000000
+      internalID: -1499061590893296124
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_36
+      rect:
+        serializedVersion: 2
+        x: 682
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2ff0eb4656b7ffab0800000000000000
+      internalID: -4972119788181647374
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_37
+      rect:
+        serializedVersion: 2
+        x: 697
+        y: 0
+        width: 20
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8b13cf316386bb6a0800000000000000
+      internalID: -6432433061295803976
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_38
+      rect:
+        serializedVersion: 2
+        x: 717
+        y: 0
+        width: 18
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 844465f9977a8b780800000000000000
+      internalID: -8666993342068407224
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_39
+      rect:
+        serializedVersion: 2
+        x: 734
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1cc36d440f46746e0800000000000000
+      internalID: -1853401738529850175
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_40
+      rect:
+        serializedVersion: 2
+        x: 752
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4def0b508dd4483f0800000000000000
+      internalID: -899508435363496236
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_41
+      rect:
+        serializedVersion: 2
+        x: 769
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2a16538c6450c6e60800000000000000
+      internalID: 7956740443221615010
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_42
+      rect:
+        serializedVersion: 2
+        x: 787
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e661d511e69b415b0800000000000000
+      internalID: -5398486170921527698
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_43
+      rect:
+        serializedVersion: 2
+        x: 804
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 94f5b08cf58965720800000000000000
+      internalID: 2834620552621809481
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_44
+      rect:
+        serializedVersion: 2
+        x: 822
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1c1a8f78c171117a0800000000000000
+      internalID: -6408315383463763519
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_45
+      rect:
+        serializedVersion: 2
+        x: 839
+        y: 0
+        width: 17
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aa29883cf28732250800000000000000
+      internalID: 5918706481834267306
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_46
+      rect:
+        serializedVersion: 2
+        x: 856
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3123204915b3b8f10800000000000000
+      internalID: 2272975658500108819
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_47
+      rect:
+        serializedVersion: 2
+        x: 874
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 920275eb509b0bf60800000000000000
+      internalID: 8048135968430432297
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_48
+      rect:
+        serializedVersion: 2
+        x: 892
+        y: 0
+        width: 35
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0b6b05dc21c421050800000000000000
+      internalID: 5769757716252767920
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_49
+      rect:
+        serializedVersion: 2
+        x: 926
+        y: 0
+        width: 19
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a7280dd477a496ae0800000000000000
+      internalID: -1555630320012721542
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_50
+      rect:
+        serializedVersion: 2
+        x: 944
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3a6ee035c54dfade0800000000000000
+      internalID: -1319602672800700765
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_51
+      rect:
+        serializedVersion: 2
+        x: 962
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 30a8b8eedbf250c10800000000000000
+      internalID: 2019072500742982147
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_52
+      rect:
+        serializedVersion: 2
+        x: 980
+        y: 0
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 493503a5c872159b0800000000000000
+      internalID: -5093246219817299052
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_53
+      rect:
+        serializedVersion: 2
+        x: 997
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4900bcafdf3683ec0800000000000000
+      internalID: -3587007160715116396
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_54
+      rect:
+        serializedVersion: 2
+        x: 1015
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2833600577728bfe0800000000000000
+      internalID: -1173144309532839038
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_55
+      rect:
+        serializedVersion: 2
+        x: 1032
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ccc967be6845edec0800000000000000
+      internalID: -3540299318613861172
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_56
+      rect:
+        serializedVersion: 2
+        x: 1049
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b5c71b30a4cf27d20800000000000000
+      internalID: 3274957273871514715
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_57
+      rect:
+        serializedVersion: 2
+        x: 1065
+        y: 0
+        width: 20
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 942b0a6da34ab07d0800000000000000
+      internalID: -2951084558195314103
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_58
+      rect:
+        serializedVersion: 2
+        x: 1084
+        y: 0
+        width: 19
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2ed729119043ba5a0800000000000000
+      internalID: -6509051622879756830
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_59
+      rect:
+        serializedVersion: 2
+        x: 1102
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 653b6c3686a868fd0800000000000000
+      internalID: -2340030775417195690
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_60
+      rect:
+        serializedVersion: 2
+        x: 1120
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ccb9c50d581521e40800000000000000
+      internalID: 5625648519707401164
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_61
+      rect:
+        serializedVersion: 2
+        x: 1135
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7c0a8668ce8c0ef70800000000000000
+      internalID: 9214585755792875719
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_62
+      rect:
+        serializedVersion: 2
+        x: 1154
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a263bc2f13329db30800000000000000
+      internalID: 4312516815617734186
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_63
+      rect:
+        serializedVersion: 2
+        x: 1172
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e0fbb5865081d9920800000000000000
+      internalID: 2998579338403364622
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_64
+      rect:
+        serializedVersion: 2
+        x: 1189
+        y: 0
+        width: 19
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 38febed348ccd2400800000000000000
+      internalID: 301121618450313091
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_65
+      rect:
+        serializedVersion: 2
+        x: 1207
+        y: 0
+        width: 17
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 06cb105e178569a70800000000000000
+      internalID: 8833344965330451552
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_66
+      rect:
+        serializedVersion: 2
+        x: 1225
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 429b8cbbb9a6d90f0800000000000000
+      internalID: -1108612716160304860
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_67
+      rect:
+        serializedVersion: 2
+        x: 1242
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 76819ab15095f7890800000000000000
+      internalID: -7458144579428476825
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_68
+      rect:
+        serializedVersion: 2
+        x: 1257
+        y: 0
+        width: 21
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b0aeacb9fa7bd25d0800000000000000
+      internalID: -3085608204817995253
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_69
+      rect:
+        serializedVersion: 2
+        x: 1277
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 03bcf6f67643d56b0800000000000000
+      internalID: -5306027167116702928
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_70
+      rect:
+        serializedVersion: 2
+        x: 1294
+        y: 0
+        width: 19
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c7dfd40fec2739de0800000000000000
+      internalID: -1327591232023691908
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_71
+      rect:
+        serializedVersion: 2
+        x: 1312
+        y: 0
+        width: 18
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5ed269f6c99499a30800000000000000
+      internalID: 4222487061872389605
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_72
+      rect:
+        serializedVersion: 2
+        x: 1330
+        y: 0
+        width: 16
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 571da0c6de54d72e0800000000000000
+      internalID: -2126466563026792075
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_73
+      rect:
+        serializedVersion: 2
+        x: 1347
+        y: 0
+        width: 17
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: adcc1cf389cbe5a70800000000000000
+      internalID: 8817692482528726234
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_74
+      rect:
+        serializedVersion: 2
+        x: 1364
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ec2ff02ea77605de0800000000000000
+      internalID: -1346462511107411250
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_75
+      rect:
+        serializedVersion: 2
+        x: 1382
+        y: 0
+        width: 16
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ccfa0078714b6c990800000000000000
+      internalID: -7366002127375650868
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_76
+      rect:
+        serializedVersion: 2
+        x: 1400
+        y: 0
+        width: 70
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c016fb063b45d05b0800000000000000
+      internalID: -5400567248748322548
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_77
+      rect:
+        serializedVersion: 2
+        x: 1470
+        y: 0
+        width: 34
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2712808175dcf2140800000000000000
+      internalID: 4697198710319751538
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_78
+      rect:
+        serializedVersion: 2
+        x: 1505
+        y: 0
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: efa60844304e73550800000000000000
+      internalID: 6140627319628262142
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_79
+      rect:
+        serializedVersion: 2
+        x: 1522
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5da2e45a7e331eae0800000000000000
+      internalID: -1521878129070691627
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_80
+      rect:
+        serializedVersion: 2
+        x: 1539
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fae4bce1ff28f9e40800000000000000
+      internalID: 5665390888500285103
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_81
+      rect:
+        serializedVersion: 2
+        x: 1557
+        y: 0
+        width: 17
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 28ccf5f83a7fbbde0800000000000000
+      internalID: -1316186184218588030
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: panel_separator_dashed_82
+      rect:
+        serializedVersion: 2
+        x: 1574
+        y: 0
+        width: 15
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: af7a3f7473967d520800000000000000
+      internalID: 2726763785547393018
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      panel_separator_dashed_0: -5864691275400099641
+      panel_separator_dashed_1: 4189891095500540828
+      panel_separator_dashed_10: 3135491272144442050
+      panel_separator_dashed_11: -6183754307632549656
+      panel_separator_dashed_12: -2942706114142281446
+      panel_separator_dashed_13: 2426738948141517001
+      panel_separator_dashed_14: 6042685841622562962
+      panel_separator_dashed_15: -3452288374010676018
+      panel_separator_dashed_16: 2738227237919282899
+      panel_separator_dashed_17: 6834252049549872067
+      panel_separator_dashed_18: -5936322174938771140
+      panel_separator_dashed_19: -813218224394206778
+      panel_separator_dashed_2: 8241143314109472253
+      panel_separator_dashed_20: -8533553729119179895
+      panel_separator_dashed_21: -7985692088078151208
+      panel_separator_dashed_22: 1698103665603522427
+      panel_separator_dashed_23: 5162412957337867643
+      panel_separator_dashed_24: 6844899146393988379
+      panel_separator_dashed_25: -3014830015622137736
+      panel_separator_dashed_26: -1891592591240385548
+      panel_separator_dashed_27: 7115087937999712951
+      panel_separator_dashed_28: -5296342576710646671
+      panel_separator_dashed_29: 2558461609340836865
+      panel_separator_dashed_3: 7991134882862117514
+      panel_separator_dashed_30: -909341745554835977
+      panel_separator_dashed_31: -8181029246378949191
+      panel_separator_dashed_32: -1732506932054838925
+      panel_separator_dashed_33: 6774015489610244195
+      panel_separator_dashed_34: 7477201751663232917
+      panel_separator_dashed_35: -1499061590893296124
+      panel_separator_dashed_36: -4972119788181647374
+      panel_separator_dashed_37: -6432433061295803976
+      panel_separator_dashed_38: -8666993342068407224
+      panel_separator_dashed_39: -1853401738529850175
+      panel_separator_dashed_4: -409048731861255911
+      panel_separator_dashed_40: -899508435363496236
+      panel_separator_dashed_41: 7956740443221615010
+      panel_separator_dashed_42: -5398486170921527698
+      panel_separator_dashed_43: 2834620552621809481
+      panel_separator_dashed_44: -6408315383463763519
+      panel_separator_dashed_45: 5918706481834267306
+      panel_separator_dashed_46: 2272975658500108819
+      panel_separator_dashed_47: 8048135968430432297
+      panel_separator_dashed_48: 5769757716252767920
+      panel_separator_dashed_49: -1555630320012721542
+      panel_separator_dashed_5: 8606874810796331749
+      panel_separator_dashed_50: -1319602672800700765
+      panel_separator_dashed_51: 2019072500742982147
+      panel_separator_dashed_52: -5093246219817299052
+      panel_separator_dashed_53: -3587007160715116396
+      panel_separator_dashed_54: -1173144309532839038
+      panel_separator_dashed_55: -3540299318613861172
+      panel_separator_dashed_56: 3274957273871514715
+      panel_separator_dashed_57: -2951084558195314103
+      panel_separator_dashed_58: -6509051622879756830
+      panel_separator_dashed_59: -2340030775417195690
+      panel_separator_dashed_6: -7265734560901916231
+      panel_separator_dashed_60: 5625648519707401164
+      panel_separator_dashed_61: 9214585755792875719
+      panel_separator_dashed_62: 4312516815617734186
+      panel_separator_dashed_63: 2998579338403364622
+      panel_separator_dashed_64: 301121618450313091
+      panel_separator_dashed_65: 8833344965330451552
+      panel_separator_dashed_66: -1108612716160304860
+      panel_separator_dashed_67: -7458144579428476825
+      panel_separator_dashed_68: -3085608204817995253
+      panel_separator_dashed_69: -5306027167116702928
+      panel_separator_dashed_7: 1974578720444908651
+      panel_separator_dashed_70: -1327591232023691908
+      panel_separator_dashed_71: 4222487061872389605
+      panel_separator_dashed_72: -2126466563026792075
+      panel_separator_dashed_73: 8817692482528726234
+      panel_separator_dashed_74: -1346462511107411250
+      panel_separator_dashed_75: -7366002127375650868
+      panel_separator_dashed_76: -5400567248748322548
+      panel_separator_dashed_77: 4697198710319751538
+      panel_separator_dashed_78: 6140627319628262142
+      panel_separator_dashed_79: -1521878129070691627
+      panel_separator_dashed_8: 2558721736944740680
+      panel_separator_dashed_80: 5665390888500285103
+      panel_separator_dashed_81: -1316186184218588030
+      panel_separator_dashed_82: 2726763785547393018
+      panel_separator_dashed_9: -136541988326330152
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

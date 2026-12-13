@@ -583,6 +583,47 @@ namespace DeniaMd.Shell
             return tex == null || tex.height == 0 ? 1f : (float)tex.width / tex.height;
         }
 
+        /// <summary>
+        /// 九宫格贴图：四边切片按纹理像素给定，中间区域随元素尺寸拉伸。
+        /// 运行时建的 Sprite 不带 border 也要显式写 slice 样式，UITK 才会走切图管线。
+        /// </summary>
+        public static void SetSlicedBackground(VisualElement e, string resourcePath,
+            float left, float top, float right, float bottom)
+        {
+            var sprite = GetSlicedSprite(resourcePath, left, top, right, bottom);
+            if (sprite == null) return;
+
+            e.style.backgroundImage = new StyleBackground(sprite);
+            e.style.unitySliceLeft = Mathf.RoundToInt(left);
+            e.style.unitySliceTop = Mathf.RoundToInt(top);
+            e.style.unitySliceRight = Mathf.RoundToInt(right);
+            e.style.unitySliceBottom = Mathf.RoundToInt(bottom);
+            e.style.unitySliceScale = 1f;
+        }
+
+        // 面板反复开合时同一张贴图会被重度复用，按路径缓存 Sprite，避免每次重建泄漏
+        private static readonly Dictionary<string, Sprite> SliceCache = new Dictionary<string, Sprite>();
+
+        private static Sprite GetSlicedSprite(string resourcePath,
+            float left, float top, float right, float bottom)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (SliceCache.TryGetValue(resourcePath, out var cached) && cached != null) return cached;
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null)
+            {
+                Debug.LogWarning("[Ui] 缺少贴图 Resources/" + resourcePath);
+                return null;
+            }
+
+            var border = new Vector4(left, bottom, right, top);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            SliceCache[resourcePath] = sprite;
+            return sprite;
+        }
+
         private static void ApplyTexture(VisualElement e, string resourcePath)
         {
             if (string.IsNullOrEmpty(resourcePath)) return;
