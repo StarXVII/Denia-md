@@ -27,6 +27,38 @@ namespace DeniaMd.Tests
         }
 
         [Test]
+        public void 移出记录只删那一条_且落盘后不再出现()
+        {
+            var store = new RecentStore(_dir);
+            var list = new List<RecentEntry>();
+            RecentStore.Touch(list, @"C://docs//a.md", "a.md", 3000);
+            RecentStore.Touch(list, @"C://docs//b.md", "b.md", 2000);
+            RecentStore.Touch(list, @"C://docs//c.md", "c.md", 1000);
+
+            Assert.IsTrue(RecentStore.Forget(list, @"C://docs//b.md"));
+            Assert.AreEqual(2, list.Count);
+            Assert.IsNull(RecentStore.Find(list, @"C://docs//b.md"));
+
+            Assert.IsTrue(store.Save(list));
+            var loaded = store.Load();
+            Assert.AreEqual(2, loaded.Count);
+            // Touch 是「插到最前」，落盘顺序会是 c、a；这里只关心「留下的正好是这两条」
+            CollectionAssert.AreEquivalent(new[] { @"C://docs//a.md", @"C://docs//c.md" },
+                loaded.ConvertAll(e => e.path));
+        }
+
+        [Test]
+        public void 移出不存在的记录返回false_不误删别的()
+        {
+            var list = new List<RecentEntry>();
+            RecentStore.Touch(list, @"C://docs//a.md", "a.md", 1000);
+
+            Assert.IsFalse(RecentStore.Forget(list, @"C://docs//missing.md"));
+            Assert.IsFalse(RecentStore.Forget(list, null));
+            Assert.AreEqual(1, list.Count);
+        }
+
+        [Test]
         public void 保存后能原样读回()
         {
             var store = new RecentStore(_dir);

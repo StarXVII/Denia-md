@@ -156,6 +156,18 @@ namespace DeniaMd.Document
             if (entry != null) entry.progress = progress < 0f ? 0f : progress > 1f ? 1f : progress;
         }
 
+        /// <summary>
+        /// 把一条记录从列表里去掉（只删记录，不碰磁盘上的文件）。
+        /// 返回是否真的删掉了一条 —— 已开标签的路径不会出现在列表里，重复点要能安全地什么都不做。
+        /// </summary>
+        public static bool Forget(List<RecentEntry> entries, string path)
+        {
+            if (entries == null || string.IsNullOrEmpty(path)) return false;
+
+            return entries.RemoveAll(e =>
+                e != null && string.Equals(e.path, path, StringComparison.OrdinalIgnoreCase)) > 0;
+        }
+
         /// <summary>路径比较统一忽略大小写（Windows 习惯；Linux 上宁可多留一条也不错删）。</summary>
         public static RecentEntry Find(List<RecentEntry> entries, string path)
         {

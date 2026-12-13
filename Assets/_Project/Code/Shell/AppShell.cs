@@ -3762,6 +3762,19 @@ namespace DeniaMd.Shell
             return row;
         }
 
+        /// <summary>
+        /// 把一条记录移出「最近打开」：只删记录，不动磁盘上的文件。
+        /// 记录列表是整份落盘的（{ConfigDir}/recent.json），删完立刻写回去。
+        /// </summary>
+        private void ForgetRecent(string path)
+        {
+            if (!Document.RecentStore.Forget(_recent, path)) return;
+
+            _recentStore?.Save(_recent);
+            RebuildFileList();
+            Notify("已移出最近打开：" + Path.GetFileName(path));
+        }
+
         private VisualElement FileRow(string path, bool withDot, string tip = null)
         {
             var row = Ui.Row();
@@ -3788,19 +3801,57 @@ namespace DeniaMd.Shell
 
             if (withDot)
             {
-                var dot = new VisualElement();
+                // 圆点兼「移出最近打开」按钮：16px 槽位（与标签行同宽，两段文字才对齐），
+                // 指针进来时小点换成 ×，点一下只删记录、不动文件
+                var slot = new VisualElement { name = "mm-recent-slot", pickingMode = PickingMode.Position };
+                slot.style.width = 16;
+                slot.style.height = 16;
+                slot.style.flexShrink = 0;
+                slot.style.marginRight = T.SpacingXs;
+                slot.style.justifyContent = Justify.Center;
+                slot.style.alignItems = Align.Center;
+
+                var dot = new VisualElement { pickingMode = PickingMode.Ignore };
                 dot.style.width = 6;
                 dot.style.height = 6;
                 dot.style.borderTopLeftRadius = 999;
                 dot.style.borderTopRightRadius = 999;
                 dot.style.borderBottomLeftRadius = 999;
                 dot.style.borderBottomRightRadius = 999;
-                dot.style.flexShrink = 0;
-                dot.style.marginRight = T.SpacingS;
                 dot.style.backgroundColor = string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase)
                     ? T.Accent
                     : ColorUtil.WithAlpha(T.InkDark, 0.28f);
-                row.Add(dot);
+                slot.Add(dot);
+
+                var forget = new VisualElement { pickingMode = PickingMode.Ignore };
+                forget.style.width = 11;
+                forget.style.height = 11;
+                forget.style.display = DisplayStyle.None;
+                Ui.SetBackground(forget, "UI/window/glyph_close");
+                slot.Add(forget);
+
+                slot.tooltip = "点 × 移出最近打开";
+
+                // 悬停判定放在整行上（与标签行一致）：16px 的圆点太难瞄，
+                // 指针落在这一行的任何位置都让 × 现出来，点哪儿都还是打开文档
+                row.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    dot.style.display = DisplayStyle.None;
+                    forget.style.display = DisplayStyle.Flex;
+                });
+                row.RegisterCallback<PointerLeaveEvent>(_ =>
+                {
+                    dot.style.display = DisplayStyle.Flex;
+                    forget.style.display = DisplayStyle.None;
+                });
+
+                slot.RegisterCallback<ClickEvent>(evt =>
+                {
+                    evt.StopPropagation();    // 别把行上的「打开文档」也带出来
+                    ForgetRecent(path);
+                });
+
+                row.Add(slot);
             }
             else
             {
