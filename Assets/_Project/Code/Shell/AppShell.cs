@@ -639,10 +639,10 @@ namespace DeniaMd.Shell
             // 空处能透出来、有内容的行自然盖住它
             var chibi = new VisualElement { pickingMode = PickingMode.Ignore };
             chibi.style.position = Position.Absolute;
-            chibi.style.right = -10;
-            chibi.style.bottom = -12;
-            chibi.style.width = 140;
-            chibi.style.height = 112;
+            chibi.style.left = 6;
+            chibi.style.bottom = -16;
+            chibi.style.width = 96;
+            chibi.style.height = 77;
             Ui.SetBackground(chibi, "UI/base/char_chibi_bust");
             card.Add(chibi);
 
