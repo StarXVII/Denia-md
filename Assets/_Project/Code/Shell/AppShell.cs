@@ -3113,6 +3113,9 @@ namespace DeniaMd.Shell
             }
         }
 
+        /// <summary>右栏底部的角色贴纸。</summary>
+        private const float StickerWidth = 130f;
+
         private VisualElement BuildSticker()
         {
             var wrap = Ui.Column();
@@ -3124,15 +3127,14 @@ namespace DeniaMd.Shell
             {
                 var sticker = new VisualElement();
                 sticker.AddToClassList("mm-sticker");
-                sticker.style.width = 130;
-                sticker.style.height = 158;
+                sticker.style.width = StickerWidth;
+                // 高度按贴图实际比例算：换一张立绘不用再回来改数字，也不会被 Contain 磨出上下空白
+                sticker.style.height = StickerWidth * T.Sticker.height /
+                                       Mathf.Max(1f, T.Sticker.width);
                 wrap.Add(sticker);
             }
 
-            var caption = Ui.Text("Denia " + T.VersionLabel, "mm-sticker-caption");
-            caption.style.marginTop = -8;
-            wrap.Add(caption);
-
+            // 「Denia v4.0」椭圆形铭牌已去掉：贴纸就是一张立绘，不再挂字
             return wrap;
         }
 
