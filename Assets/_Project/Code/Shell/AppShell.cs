@@ -3759,6 +3759,9 @@ namespace DeniaMd.Shell
                            $"缓存命中 {_blockCache.Hits} 未命中 {_blockCache.Misses} / {watch.ElapsedMilliseconds}ms" +
                            (_rendered.HasPending ? " / 余下分帧补" : ""));
 
+            // 首屏之后的块是分帧补的，晚于下面那次统一 Bind；每补一块就地补绑，
+            // 否则它们带着默认样式（NoWrap、默认字色），长句会被右边裁掉
+            _rendered.OnFilled = element => SkinBinder.Bind(element, rt);
             ScheduleProgressiveFill(_rendered, watch);
 
             if (!string.IsNullOrEmpty(_rendered.Title))

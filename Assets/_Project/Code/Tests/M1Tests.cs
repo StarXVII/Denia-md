@@ -193,6 +193,25 @@ namespace DeniaMd.Tests
         }
 
         [Test]
+        public void 重复段落各自成块_不会被块缓存搬走()
+        {
+            // 缓存开着时，两段完全相同的文字过去会命中同一个键：
+            // 第二次命中把第一个实例的控件 RemoveFromHierarchy 搬过来，第一段就空了。
+            // 键里带块在源码里的位置以后，两个实例各建一次。
+            var renderer = new MarkdownRenderer(SkinTokens.Default, new MarkdownRenderOptions
+            {
+                Cache = new BlockCache(),
+                InitialBlockBudget = 0,
+            });
+            var result = renderer.Render("# 标题\n\n## A\n\n重复内容重复内容。\n\n## B\n\n重复内容重复内容。\n");
+
+            var paragraphs = result.Root.Query<Label>(className: "mm-md-p").ToList();
+            Assert.AreEqual(2, paragraphs.Count, "两段相同的正文都应该在树上");
+            Assert.AreEqual("重复内容重复内容。", paragraphs[0].text);
+            Assert.AreEqual("重复内容重复内容。", paragraphs[1].text);
+        }
+
+        [Test]
         public void 大纲与渲染结果一致()
         {
             var result = NewRenderer().Render("# A\n\n## B\n\n### C\n");

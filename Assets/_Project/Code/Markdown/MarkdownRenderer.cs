@@ -62,6 +62,13 @@ namespace DeniaMd.Markdown
 
         public bool HasPending => Pending != null && Pending.Count > 0;
 
+        /// <summary>
+        /// 每补齐一块就回调一次。外壳用它补 <c>SkinBinder.Bind</c> —— 首屏之外的元素
+        /// 是在 <c>Bind(_content)</c> 之后才挂上来的，不补绑就带着默认样式（白字、NoWrap），
+        /// 长句会被右边裁掉。
+        /// </summary>
+        public Action<VisualElement> OnFilled;
+
         /// <summary>待渲染块数（跨程序集只读，不暴露队列本身）。</summary>
         public int PendingCount => Pending?.Count ?? 0;
 
@@ -85,6 +92,7 @@ namespace DeniaMd.Markdown
                 }
 
                 PendingParent.Add(element);
+                OnFilled?.Invoke(element);
                 done++;
             }
 
@@ -254,7 +262,15 @@ namespace DeniaMd.Markdown
             return built;
         }
 
-        /// <summary>缓存键：块在源码里的原文，加上会影响渲染结果的选项。</summary>
+        /// <summary>
+        /// 缓存键：块在源码里的位置 + 原文，加上会影响渲染结果的选项。
+        /// <para>
+        /// 只用原文当键会出事：同一篇文档里两段内容完全相同（模板、重复章节）时，
+        /// 第二次命中会把第一个实例的控件 <c>RemoveFromHierarchy</c> 搬过来，第一段就空了；
+        /// 搬进列表行这种 Row 容器里还会按 max-content 撑开，长句直接被右边裁掉。
+        /// 位置进键以后，同一篇重渲染（换皮肤、切模式）照样命中，文档内的重复块各用各的。
+        /// </para>
+        /// </summary>
         private string BlockKey(Block block)
         {
             if (_options?.Cache == null || _source.Length == 0) return null;
@@ -263,7 +279,10 @@ namespace DeniaMd.Markdown
             var end = System.Math.Min(_source.Length, block.Span.End);
             if (end <= start) return null;
 
-            return (_options.SkipFirstHeading ? "s1|" : "s0|") + _source.Substring(start, end - start);
+            // 相对图片按 BaseDirectory 解析，换个目录就得重建
+            return (_options.SkipFirstHeading ? "s1|" : "s0|") + start + "|" +
+                   (_options.BaseDirectory ?? string.Empty) + "|" +
+                   _source.Substring(start, end - start);
         }
 
         private VisualElement RenderBlockCore(Block block, MarkdownRenderResult result)
