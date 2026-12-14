@@ -135,8 +135,8 @@ namespace DeniaMd.Shell
         private const int LargeDocHintThreshold = 30000;
         private VisualElement _editorPane;
         private ScrollView _previewScroll;
-        /// <summary>空闲多久后写草稿。太短会频繁写盘，太长则崩溃时丢太多。</summary>
-        private const double AutoSaveIdleSeconds = 30;
+        /// <summary>上一帧编辑器里的 TextField 是否持有焦点（Tab 键插空格的闸门）。</summary>
+        private bool _editorHadFocus;
 
         private EditorUI.FindReplaceBar _findBar;
         private Document.DraftStore _draft;
@@ -155,6 +155,7 @@ namespace DeniaMd.Shell
 
         // ---- 个人资料 ----
         private Settings.SettingsStore _settings;
+        private Settings.AppSettings _settingsFallback;   // 无存储目录时的内存兜底
         private Texture2D _avatarTexture;
         private Label _profileNameLabel;        // 侧栏
         private VisualElement _profileAvatar;   // 侧栏
@@ -273,11 +274,14 @@ namespace DeniaMd.Shell
                 _settings = new Settings.SettingsStore(Core.Services.Storage.ConfigDir);
                 _settings.Load();
                 _avatarTexture = _settings.LoadAvatarTexture();
+                if (_editor != null) _editor.TabSpaces = _settings.Current.editor.tabWidth;
 
                 _draft = new Document.DraftStore(Core.Services.Storage.CacheDir);
                 _recentStore = new Document.RecentStore(Core.Services.Storage.ConfigDir);
                 _sessionStore = new Document.SessionStore(Core.Services.Storage.ConfigDir);
                 _recent.AddRange(_recentStore.Load());
+                var recentLimit = Mathf.Clamp(FilePrefs.recentLimit, 1, 50);
+                if (_recent.Count > recentLimit) _recent.RemoveRange(recentLimit, _recent.Count - recentLimit);
             }
 
             _root.schedule.Execute(AutoSaveTick).Every(1000);
@@ -993,20 +997,160 @@ namespace DeniaMd.Shell
 
         private void BuildEditorPage()
         {
-            SettingsRow("行高", "正文行距倍率",
-                ChipPink("1.7", () => Notify("「行高」还没接入")), "icon_sort_list");
-            SettingsRow("自动保存草稿间隔", "编辑停顿多久后写草稿",
-                ChipPink("30 秒", () => Notify("「自动保存草稿间隔」还没接入")), "icon_timer");
-            SettingsRow("默认打开模式", "打开文档时进入阅读 / 编辑 / 分栏",
-                ChipPink("阅读", () => Notify("「默认打开模式」还没接入")), "icon_book");
-            SettingsRow("Tab 宽度", "制表符按几个空格显示",
-                ChipPink("4", () => Notify("「Tab 宽度」还没接入")), "icon_indent");
+            SettingsRow("行高", "正文行距倍率", BuildLineSpacingChip(), "icon_sort_list");
+            SettingsRow("自动保存草稿间隔", "编辑停顿多久后写草稿", BuildAutoSaveChip(), "icon_timer");
+            SettingsRow("默认打开模式", "打开文档时进入阅读 / 编辑 / 分栏", BuildDefaultModeChip(), "icon_book");
+            SettingsRow("Tab 宽度", "制表符按几个空格显示", BuildTabWidthChip(), "icon_indent");
+        }
+
+        // ---------- 编辑器偏好（读写 settings.json 的 editor 节） ----------
+
+        private Settings.AppSettings SettingsRoot
+        {
+            get
+            {
+                if (_settings != null) return _settings.Current;
+                return _settingsFallback ??= new Settings.AppSettings();
+            }
+        }
+
+        private Settings.EditorSettings EditorPrefs => SettingsRoot.editor;
+        private Settings.FileSettings FilePrefs => SettingsRoot.file;
+
+        private static readonly string[] DefaultModeKeys = { "read", "edit", "split" };
+        private static readonly string[] DefaultModeNames = { "阅读", "编辑", "分栏" };
+        private static readonly int[] AutoSaveChoices = { 0, 10, 30, 60, 120 };
+        private static readonly int[] TabWidthChoices = { 2, 4, 8 };
+
+        private static string ModeName(string key)
+        {
+            var index = Array.IndexOf(DefaultModeKeys, key);
+            return DefaultModeNames[index < 0 ? 0 : index];
+        }
+
+        private static string AutoSaveText(int seconds) => seconds <= 0 ? "关闭" : seconds + " 秒";
+
+        /// <summary>带 +/− 的步进胶囊；两侧图标可点，值文本居中。</summary>
+        private VisualElement BuildStepperChip(string text, Action onMinus, Action onPlus, float valueMinWidth = 26f)
+        {
+            var chip = ChipShell("chip_cream", 28, 15, 15, 9);
+            chip.Add(StepperHit("icon_minus", 11, onMinus));
+            var label = ChipText(chip, text, 11.5f, T.InkDark);
+            label.style.marginLeft = 8;
+            label.style.marginRight = 8;
+            label.style.minWidth = valueMinWidth;
+            label.style.unityTextAlign = TextAnchor.MiddleCenter;
+            chip.Add(StepperHit("icon_plus", 12, onPlus));
+            return chip;
+        }
+
+        private VisualElement StepperHit(string icon, float size, Action onClick)
+        {
+            var hit = new VisualElement();
+            hit.style.width = 16;
+            hit.style.height = 20;
+            hit.style.alignItems = Align.Center;
+            hit.style.justifyContent = Justify.Center;
+            hit.Add(IconArt(SettingsArt + icon, size));
+            MakeClickable(hit, onClick);
+            return hit;
+        }
+
+        private VisualElement BuildLineSpacingChip()
+        {
+            var prefs = EditorPrefs;
+            VisualElement chip = null;
+            void Apply(float next)
+            {
+                next = Mathf.Clamp(Mathf.Round(next * 10f) / 10f, 1.3f, 2.2f);
+                prefs.lineSpacing = next;
+                _settings?.Save();
+                _blockCache.Clear();
+                if (Active != null) RenderDocument();
+
+                var label = chip?.Q<Label>();
+                if (label != null) label.text = next.ToString("0.0");
+            }
+
+            chip = BuildStepperChip(prefs.lineSpacing.ToString("0.0"),
+                () => Apply(prefs.lineSpacing - 0.1f),
+                () => Apply(prefs.lineSpacing + 0.1f));
+            return chip;
+        }
+
+        private VisualElement BuildAutoSaveChip()
+        {
+            var prefs = EditorPrefs;
+            Label valueLabel = null;
+
+            void Cycle()
+            {
+                var index = Array.IndexOf(AutoSaveChoices, prefs.autoSaveSeconds);
+                var next = AutoSaveChoices[(index + 1) % AutoSaveChoices.Length];
+                prefs.autoSaveSeconds = next;
+                _settings?.Save();
+                if (valueLabel != null) valueLabel.text = AutoSaveText(next);
+            }
+
+            var chip = ChipPink(AutoSaveText(prefs.autoSaveSeconds), Cycle);
+            valueLabel = chip.Q<Label>();
+            chip.tooltip = "点击切换";
+            return chip;
+        }
+
+        private VisualElement BuildDefaultModeChip()
+        {
+            var prefs = EditorPrefs;
+            Label valueLabel = null;
+
+            void Cycle()
+            {
+                var index = Array.IndexOf(DefaultModeKeys, prefs.defaultMode);
+                var next = DefaultModeKeys[(index + 1) % DefaultModeKeys.Length];
+                prefs.defaultMode = next;
+                _settings?.Save();
+                if (valueLabel != null) valueLabel.text = ModeName(next);
+            }
+
+            var chip = ChipPink(ModeName(prefs.defaultMode), Cycle);
+            valueLabel = chip.Q<Label>();
+            chip.tooltip = "点击切换";
+            return chip;
+        }
+
+        private VisualElement BuildTabWidthChip()
+        {
+            var prefs = EditorPrefs;
+            Label valueLabel = null;
+
+            void Cycle()
+            {
+                var index = Array.IndexOf(TabWidthChoices, prefs.tabWidth);
+                var next = TabWidthChoices[(index + 1) % TabWidthChoices.Length];
+                prefs.tabWidth = next;
+                _settings?.Save();
+                if (_editor != null) _editor.TabSpaces = next;
+                if (valueLabel != null) valueLabel.text = next.ToString();
+            }
+
+            var chip = ChipPink(prefs.tabWidth.ToString(), Cycle);
+            valueLabel = chip.Q<Label>();
+            chip.tooltip = "点击切换";
+            return chip;
         }
 
         private void BuildFilePage()
         {
-            // 唯一已接入的功能
-            var row = SettingsRow("默认打开方式", null, null, "icon_file", tall: true);
+            var button = ChipMagenta("设为默认", () =>
+            {
+                var message = Platform.FileAssociation.StartSetup();
+                SecureLog.Info("[Assoc] " + message);
+                RefreshAssocStatus();
+                Notify(message);
+            });
+
+            // 按钮放卡片右侧（与其它取值胶囊同一位置上），竖直居中
+            var row = SettingsRow("默认打开方式", null, button, "icon_file", tall: true);
 
             _assocStatusLabel = Ui.Text(string.Empty, "mm-text--muted");
             _assocStatusLabel.style.whiteSpace = WhiteSpace.Normal;
@@ -1022,28 +1166,167 @@ namespace DeniaMd.Shell
             hint.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
             hint.style.marginTop = 2;
             hint.style.marginLeft = 24;
-            hint.style.marginBottom = 9;
             row.Add(hint);
-
-            var button = ChipMagenta("设为默认", () =>
-            {
-                var message = Platform.FileAssociation.StartSetup();
-                SecureLog.Info("[Assoc] " + message);
-                RefreshAssocStatus();
-                Notify(message);
-            });
-            button.style.alignSelf = Align.FlexStart;
-            button.style.marginLeft = 24;
-            row.Add(button);
 
             RefreshAssocStatus();
 
-            SettingsRow("启动时", "上次打开的文档 / 空白 / 指定文件",
-                ChipPink("上次文档", () => Notify("「启动时」还没接入")), "icon_rocket");
-            SettingsRow("最近打开条数", "侧栏历史记录最多显示几条",
-                ChipPink("8", () => Notify("「最近打开条数」还没接入")), "icon_history");
-            SettingsRow("默认编码", "打开与保存时使用的编码",
-                ChipPink("UTF-8", () => Notify("「默认编码」还没接入")), "icon_code_file");
+            SettingsRow("启动时", "上次打开的文档 / 空白 / 指定文件", BuildStartupChip(), "icon_rocket");
+            SettingsRow("最近打开条数", "侧栏历史记录最多显示几条", BuildRecentLimitChip(), "icon_history");
+            SettingsRow("默认编码", "打开与保存时使用的编码", BuildEncodingChip(), "icon_code_file");
+        }
+
+        // ---------- 文件页偏好 ----------
+
+        private static string StartupText(Settings.FileSettings prefs)
+        {
+            if (prefs.startup == "blank") return "空白";
+            if (prefs.startup == "file")
+            {
+                if (string.IsNullOrEmpty(prefs.startupFile)) return "指定文件";
+                var name = Path.GetFileName(prefs.startupFile);
+                return name.Length <= 14 ? name : name.Substring(0, 12) + "…";
+            }
+            return "上次文档";
+        }
+
+        private VisualElement BuildStartupChip()
+        {
+            var prefs = FilePrefs;
+            Label valueLabel = null;
+
+            void Cycle()
+            {
+                prefs.startup = prefs.startup switch
+                {
+                    "last" => "blank",
+                    "blank" => "file",
+                    _ => "last",
+                };
+
+                if (prefs.startup == "file")
+                {
+                    var path = FilePickerFactory.Current.PickOpenFile("启动时打开的文档", "md");
+                    if (!string.IsNullOrEmpty(path)) prefs.startupFile = path;
+                    else prefs.startup = "last";   // 取消选择就回到「上次文档」
+                }
+
+                _settings?.Save();
+                if (valueLabel != null) valueLabel.text = StartupText(prefs);
+            }
+
+            var chip = ChipPink(StartupText(prefs), Cycle);
+            valueLabel = chip.Q<Label>();
+            chip.tooltip = "点击切换";
+            return chip;
+        }
+
+        private static readonly int[] RecentLimitChoices = { 4, 8, 12, 20 };
+
+        private VisualElement BuildRecentLimitChip()
+        {
+            var prefs = FilePrefs;
+            Label valueLabel = null;
+
+            void Cycle()
+            {
+                var index = Array.IndexOf(RecentLimitChoices, prefs.recentLimit);
+                var next = RecentLimitChoices[(index + 1) % RecentLimitChoices.Length];
+                prefs.recentLimit = next;
+                TrimRecent();
+                _settings?.Save();
+                if (valueLabel != null) valueLabel.text = next.ToString();
+            }
+
+            var chip = ChipPink(prefs.recentLimit.ToString(), Cycle);
+            valueLabel = chip.Q<Label>();
+            chip.tooltip = "点击切换";
+            return chip;
+        }
+
+        private static readonly string[] EncodingKeys = { "auto", "utf-8", "gb18030", "utf-16" };
+        private static readonly string[] EncodingNames = { "自动", "UTF-8", "GB18030", "UTF-16" };
+
+        private static string EncodingName(string key)
+        {
+            var index = Array.IndexOf(EncodingKeys, key);
+            return EncodingNames[index < 0 ? 0 : index];
+        }
+
+        /// <summary>GB18030 依赖 CodePages 提供程序，玩家包里可能没有，缺了就跳过该选项。</summary>
+        private static bool EncodingAvailable(string key)
+            => key != "gb18030" || Document.TextFileReader.Gb18030 != null;
+
+        private VisualElement BuildEncodingChip()
+        {
+            var prefs = FilePrefs;
+            Label valueLabel = null;
+
+            void Cycle()
+            {
+                var index = Array.IndexOf(EncodingKeys, prefs.defaultEncoding);
+                if (index < 0) index = 0;
+
+                for (var step = 1; step <= EncodingKeys.Length; step++)
+                {
+                    var next = (index + step) % EncodingKeys.Length;
+                    if (!EncodingAvailable(EncodingKeys[next])) continue;
+
+                    prefs.defaultEncoding = EncodingKeys[next];
+                    _settings?.Save();
+                    if (valueLabel != null) valueLabel.text = EncodingName(prefs.defaultEncoding);
+                    break;
+                }
+            }
+
+            var chip = ChipPink(EncodingName(prefs.defaultEncoding), Cycle);
+            valueLabel = chip.Q<Label>();
+            chip.tooltip = "点击切换";
+            return chip;
+        }
+
+        /// <summary>强制编码；auto 返回 null 表示按 BOM/UTF-8/GB18030 探测。</summary>
+        private System.Text.Encoding ForcedEncoding()
+        {
+            switch (FilePrefs.defaultEncoding)
+            {
+                case "utf-8": return new System.Text.UTF8Encoding(false);
+                case "gb18030": return Document.TextFileReader.Gb18030;
+                case "utf-16": return System.Text.Encoding.Unicode;
+                default: return null;
+            }
+        }
+
+        /// <summary>写盘编码：设了强制编码就用它，否则沿用文档打开时探测到的编码。</summary>
+        private System.Text.Encoding EncodingForWrite(System.Text.Encoding detected)
+            => ForcedEncoding() ?? detected ?? new System.Text.UTF8Encoding(false);
+
+        private void TrimRecent()
+        {
+            var limit = Mathf.Clamp(FilePrefs.recentLimit, 1, 50);
+            if (_recent.Count > limit) _recent.RemoveRange(limit, _recent.Count - limit);
+            SaveRecent();
+            RebuildFileList();
+        }
+
+        /// <summary>
+        /// 没有命令行文档时的启动流程，按「文件 → 启动时」决定：
+        /// 空白 → 什么都不开；指定文件 → 打开它（失效则回落）；上次文档 → 会话/草稿/示例。
+        /// </summary>
+        public void OpenFallbackDocument()
+        {
+            var prefs = FilePrefs;
+            if (prefs.startup == "blank") return;
+
+            if (prefs.startup == "file" &&
+                !string.IsNullOrEmpty(prefs.startupFile) &&
+                OpenDocument(prefs.startupFile))
+                return;
+
+            if (TryRestoreSession()) return;
+            if (TryRestoreDraft()) return;
+
+            var sample = Path.Combine(Application.streamingAssetsPath, "samples/welcome.md");
+            if (File.Exists(sample)) OpenDocument(sample);
         }
 
         private void BuildAboutPage()
@@ -2298,6 +2581,36 @@ namespace DeniaMd.Shell
             // 聚焦时不要整篇选中：右键与格式化都会因它把选区顶掉
             if (_editor.Field?.textSelection != null) _editor.Field.textSelection.selectAllOnFocus = false;
 
+            // ---- Tab 键：插空格而不是切焦点 ----
+            // UITK 的 Tab 焦点导航可能在事件派发前就发生，单靠编辑器的回调不够稳：
+            // 在根层拦截（祖先必然先于目标收到 TrickleDown），并用「上一帧编辑器是否持焦」
+            // 做闸门，避免吞掉按钮/弹窗里的正常 Tab 导航。
+            _editor.Field.schedule.Execute(() =>
+            {
+                var focused = _root.panel?.focusController?.focusedElement;
+                _editorHadFocus = focused != null &&
+                                  (focused == _editor.Field || _editor.Field.Contains(focused as VisualElement));
+            }).Every(16);
+
+            _root.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode != KeyCode.Tab || evt.shiftKey || evt.ctrlKey || evt.altKey) return;
+                if (!_editorHadFocus || _editor == null || _editor.TabSpaces <= 0) return;
+
+                evt.StopPropagation();
+                evt.PreventDefault();
+
+                var caret = _editor.InsertTabSpaces();
+                if (caret < 0) return;
+
+                // 若焦点导航已经抢先切走，下一帧把焦点与光标抢回来
+                _root.schedule.Execute(() =>
+                {
+                    _editor.Field.Focus();
+                    _editor.SetCursor(caret);
+                }).ExecuteLater(0);
+            }, TrickleDown.TrickleDown);
+
             // 编辑模式下的右键菜单（与阅读模式同一套美术）
             _editorPane.RegisterCallback<PointerDownEvent>(OnEditorPointerDown, TrickleDown.TrickleDown);
 
@@ -2773,7 +3086,7 @@ namespace DeniaMd.Shell
                 string text;
                 Encoding encoding;
                 using (var stream = source.OpenRead())
-                    text = Document.TextFileReader.ReadAll(stream, null, out encoding);
+                    text = Document.TextFileReader.ReadAll(stream, ForcedEncoding(), out encoding);
 
                 // 先把当前标签的滚动位置存下来，切回来才能回到原处
                 RememberScroll();
@@ -2795,6 +3108,7 @@ namespace DeniaMd.Shell
                 RebuildFileList();
                 RenderDocument();
                 SaveSession();
+                ApplyDefaultOpenMode();
 
                 SecureLog.Info($"[Shell] 打开文档 {path}（{encoding.WebName}，{text.Length} 字符，共 {_tabs.Count} 个标签）");
                 return true;
@@ -2805,6 +3119,19 @@ namespace DeniaMd.Shell
                 Notify("打开失败：" + e.Message);
                 return false;
             }
+        }
+
+        /// <summary>按设置把打开文档后的模式切到 阅读 / 编辑 / 分栏。</summary>
+        private void ApplyDefaultOpenMode()
+        {
+            if (_modeSwitch == null) return;
+            var index = EditorPrefs.defaultMode switch
+            {
+                "edit" => 1,
+                "split" => 2,
+                _ => 0,
+            };
+            _modeSwitch.Select(index);
         }
 
         /// <summary>切到指定标签：存旧滚动 → 换文本 → 重渲染 → 恢复滚动。</summary>
@@ -3056,7 +3383,7 @@ namespace DeniaMd.Shell
 
             try
             {
-                TextFileReader.WriteAllText(tab.Path, tab.Model.Text, tab.Model.Encoding);
+                TextFileReader.WriteAllText(tab.Path, tab.Model.Text, EncodingForWrite(tab.Model.Encoding));
                 tab.Model.MarkSaved();
                 _draft?.Clear(tab.Path);
                 UpdateStatus();
@@ -3105,7 +3432,12 @@ namespace DeniaMd.Shell
                 SkipFirstHeading = true,
                 BaseDirectory = baseDir,
                 Cache = _blockCache,
-            });
+                // 代码块右上角的「复制」：只把这一段原文放进系统剪贴板
+                CopyCode = text => GUIUtility.systemCopyBuffer = text,
+            })
+            {
+                LineSpacingScale = EditorPrefs.lineSpacing / 1.75f,
+            };
 
             _blockCache.ResetStats();
             var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -3317,7 +3649,7 @@ namespace DeniaMd.Shell
                 // 写到新位置：用的是一次性文档源，写完就放掉 watcher
                 var targetSource = new Platform.FileDocumentSource(target, watch: false);
                 using (var stream = targetSource.OpenWrite())
-                    Document.TextFileReader.WriteAll(stream, _model.Text, _model.Encoding);
+                    Document.TextFileReader.WriteAll(stream, _model.Text, EncodingForWrite(_model.Encoding));
                 targetSource.Dispose();
 
                 // 切到新文件：Load 会重置撤销栈，语义上正确（换文件了）
@@ -3360,7 +3692,10 @@ namespace DeniaMd.Shell
         {
             if (_draft == null || !_model.IsDirty) return;
             if (string.IsNullOrEmpty(_model.Text)) return;
-            if ((DateTime.UtcNow - _lastEditUtc).TotalSeconds < AutoSaveIdleSeconds) return;
+
+            var interval = EditorPrefs.autoSaveSeconds;
+            if (interval <= 0) return;
+            if ((DateTime.UtcNow - _lastEditUtc).TotalSeconds < interval) return;
             if (string.Equals(_model.Text, _lastDraftText, StringComparison.Ordinal)) return;
 
             var record = new Document.DraftRecord
@@ -3405,7 +3740,7 @@ namespace DeniaMd.Shell
                 {
                     using (var source = new FileDocumentSource(path, watch: false))
                     using (var stream = source.OpenRead())
-                        onDisk = Document.TextFileReader.ReadAll(stream, encoding, out _);
+                        onDisk = Document.TextFileReader.ReadAll(stream, ForcedEncoding() ?? encoding, out _);
                 }
                 catch { /* 读不出来就当空文件，草稿照样恢复 */ }
             }
@@ -3509,7 +3844,7 @@ namespace DeniaMd.Shell
 
                 using (var stream = tab.Source.OpenRead())
                 {
-                    var text = Document.TextFileReader.ReadAll(stream, null, out var encoding);
+                    var text = Document.TextFileReader.ReadAll(stream, ForcedEncoding(), out var encoding);
                     tab.Model.Load(tab.Path, text, encoding);
                 }
 
@@ -3621,6 +3956,10 @@ namespace DeniaMd.Shell
             if (string.IsNullOrEmpty(path)) return;
 
             Document.RecentStore.Touch(_recent, path, title, DateTime.UtcNow.Ticks);
+
+            var limit = Mathf.Clamp(FilePrefs.recentLimit, 1, 50);
+            if (_recent.Count > limit) _recent.RemoveRange(limit, _recent.Count - limit);
+
             SaveRecent();
         }
 
@@ -3842,7 +4181,7 @@ namespace DeniaMd.Shell
                 var tab = Active;
                 var source = EnsureSource(tab);
                 using (var stream = source.OpenWrite())
-                    Document.TextFileReader.WriteAll(stream, _model.Text, _model.Encoding);
+                    Document.TextFileReader.WriteAll(stream, _model.Text, EncodingForWrite(_model.Encoding));
 
                 _model.MarkSaved();
                 tab?.MarkSavedToDisk();     // 自己写的：把指纹对齐，别让 watcher 当成外部修改
@@ -4182,7 +4521,7 @@ namespace DeniaMd.Shell
             var history = 0;
             foreach (var entry in _recent)
             {
-                if (history >= 8) break;
+                if (history >= Mathf.Clamp(FilePrefs.recentLimit, 1, 50)) break;
                 if (entry == null || string.IsNullOrEmpty(entry.path)) continue;
                 if (_tabs.Exists(t => t.Matches(entry.path))) continue;   // 已开的不重复列出
 
@@ -4524,6 +4863,7 @@ namespace DeniaMd.Shell
             if (show && _narrow && bar == _leftBar) bar.BringToFront();
         }
 
+
         private void Notify(string message)
         {
             if (_statusInfo != null) _statusInfo.text = message;
@@ -4572,6 +4912,10 @@ namespace DeniaMd.Shell
 
         private void OnPreviewPointerDown(PointerDownEvent evt)
         {
+            // 代码块的复制按钮自己处理点击：别在这里把它当成拖选起点，
+            // 否则点一下复制会顺带把选区清掉 / 拖出一条选择
+            if (IsInsideCodeCopy(evt.target as VisualElement)) return;
+
             if (evt.button == 1)
             {
                 evt.StopPropagation();
@@ -4617,6 +4961,17 @@ namespace DeniaMd.Shell
             if (evt.button != 0 || !_selDragging) return;
             _selDragging = false;
             evt.StopPropagation();
+        }
+
+        /// <summary>指针是否落在代码块的复制按钮里（含按钮内部的图标/文字）。</summary>
+        private static bool IsInsideCodeCopy(VisualElement picked)
+        {
+            for (var e = picked; e != null; e = e.parent)
+            {
+                if (e.ClassListContains("mm-md-pre__copy")) return true;
+                if (e.ClassListContains("mm-md-pre")) return false;   // 到代码块就停，别一路走到顶
+            }
+            return false;
         }
 
         private Label FindSelectableLabel(VisualElement picked)

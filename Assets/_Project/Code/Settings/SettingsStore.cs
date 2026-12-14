@@ -20,12 +20,48 @@ namespace DeniaMd.Settings
         public string avatarFile = "";
     }
 
+    /// <summary>编辑器偏好：行高、自动保存间隔、默认打开模式、Tab 宽度。</summary>
+    [Serializable]
+    public sealed class EditorSettings
+    {
+        /// <summary>正文行距倍率（段落垂直留白按 1.75 基线缩放）。</summary>
+        public float lineSpacing = 1.7f;
+
+        /// <summary>编辑停顿多少秒后写草稿；0 表示关闭自动保存。</summary>
+        public int autoSaveSeconds = 30;
+
+        /// <summary>打开文档时进入的模式：read / edit / split。</summary>
+        public string defaultMode = "read";
+
+        /// <summary>Tab 键插入的空格数。</summary>
+        public int tabWidth = 4;
+    }
+
+    /// <summary>文件页偏好：启动行为、最近条数、默认编码。</summary>
+    [Serializable]
+    public sealed class FileSettings
+    {
+        /// <summary>启动行为：last（上次文档）/ blank（空白）/ file（指定文件）。</summary>
+        public string startup = "last";
+
+        /// <summary>startup = file 时打开的文档（绝对路径；失效时回落到默认流程）。</summary>
+        public string startupFile = "";
+
+        /// <summary>侧栏「最近打开」最多显示几条。</summary>
+        public int recentLimit = 8;
+
+        /// <summary>打开与保存使用的编码：auto（探测）/ utf-8 / gb18030 / utf-16。</summary>
+        public string defaultEncoding = "auto";
+    }
+
     /// <summary>设置根对象。带 version 方便以后迁移。</summary>
     [Serializable]
     public sealed class AppSettings
     {
         public int version = 1;
         public UserProfile profile = new UserProfile();
+        public EditorSettings editor = new EditorSettings();
+        public FileSettings file = new FileSettings();
     }
 
     /// <summary>
@@ -78,6 +114,8 @@ namespace DeniaMd.Settings
                 var loaded = JsonUtility.FromJson<AppSettings>(json);
                 Current = loaded ?? new AppSettings();
                 Current.profile ??= new UserProfile();
+                Current.editor ??= new EditorSettings();
+                Current.file ??= new FileSettings();
                 return true;
             }
             catch (Exception e)

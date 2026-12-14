@@ -100,5 +100,63 @@ namespace DeniaMd.Tests
             _store.Current.profile.avatarFile = "assets/不存在.png";
             Assert.IsNull(_store.LoadAvatarTexture(), "文件没了不能让启动炸掉");
         }
+
+        [Test]
+        public void 编辑器偏好默认值与往返()
+        {
+            Assert.IsFalse(_store.Load());
+            Assert.AreEqual(1.7f, _store.Current.editor.lineSpacing, 1e-4);
+            Assert.AreEqual(30, _store.Current.editor.autoSaveSeconds);
+            Assert.AreEqual("read", _store.Current.editor.defaultMode);
+            Assert.AreEqual(4, _store.Current.editor.tabWidth);
+
+            _store.Current.editor.lineSpacing = 2.1f;
+            _store.Current.editor.autoSaveSeconds = 0;
+            _store.Current.editor.defaultMode = "split";
+            _store.Current.editor.tabWidth = 8;
+            Assert.IsTrue(_store.Save());
+
+            var again = new SettingsStore(_dir);
+            Assert.IsTrue(again.Load());
+            Assert.AreEqual(2.1f, again.Current.editor.lineSpacing, 1e-4);
+            Assert.AreEqual(0, again.Current.editor.autoSaveSeconds);
+            Assert.AreEqual("split", again.Current.editor.defaultMode);
+            Assert.AreEqual(8, again.Current.editor.tabWidth);
+        }
+
+        [Test]
+        public void 旧版设置缺editor节时补默认()
+        {
+            File.WriteAllText(Path.Combine(_dir, "settings.json"),
+                "{\"version\":1,\"profile\":{\"displayName\":\"A\"}}", new UTF8Encoding(false));
+
+            Assert.IsTrue(_store.Load());
+            Assert.IsNotNull(_store.Current.editor);
+            Assert.AreEqual(1.7f, _store.Current.editor.lineSpacing, 1e-4);
+            Assert.AreEqual(30, _store.Current.editor.autoSaveSeconds);
+            Assert.AreEqual("read", _store.Current.editor.defaultMode);
+            Assert.AreEqual(4, _store.Current.editor.tabWidth);
+            Assert.IsNotNull(_store.Current.file);
+            Assert.AreEqual("last", _store.Current.file.startup);
+            Assert.AreEqual(8, _store.Current.file.recentLimit);
+            Assert.AreEqual("auto", _store.Current.file.defaultEncoding);
+        }
+
+        [Test]
+        public void 文件偏好往返()
+        {
+            _store.Current.file.startup = "file";
+            _store.Current.file.startupFile = "D:/docs/readme.md";
+            _store.Current.file.recentLimit = 4;
+            _store.Current.file.defaultEncoding = "utf-16";
+            Assert.IsTrue(_store.Save());
+
+            var again = new SettingsStore(_dir);
+            Assert.IsTrue(again.Load());
+            Assert.AreEqual("file", again.Current.file.startup);
+            Assert.AreEqual("D:/docs/readme.md", again.Current.file.startupFile);
+            Assert.AreEqual(4, again.Current.file.recentLimit);
+            Assert.AreEqual("utf-16", again.Current.file.defaultEncoding);
+        }
     }
 }

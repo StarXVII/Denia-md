@@ -81,9 +81,10 @@ namespace DeniaMd.Shell
                     // 用户明确指定了文件（双击 .md），就别再摊开上次的一堆标签
                     foreach (var path in requested) shell.OpenDocument(path);
                 }
-                else if (!shell.TryRestoreSession())
+                else
                 {
-                    if (!shell.TryRestoreDraft()) OpenSample(shell);
+                    // 「文件 → 启动时」在壳层里决定：空白 / 指定文件 / 上次文档（会话→草稿→示例）
+                    shell.OpenFallbackDocument();
                 }
 
                 // 轮询其它进程转交过来的文件（双击 .md 时用）
@@ -490,13 +491,6 @@ namespace DeniaMd.Shell
             var sample = Path.Combine(Application.streamingAssetsPath, SampleRelativePath);
             if (File.Exists(sample)) paths.Add(sample);
             return paths;
-        }
-
-        /// <summary>首次启动（既没有会话也没有草稿）时打开内置示例。</summary>
-        private static void OpenSample(AppShell shell)
-        {
-            var sample = Path.Combine(Application.streamingAssetsPath, SampleRelativePath);
-            if (File.Exists(sample)) shell.OpenDocument(sample);
         }
     }
 }

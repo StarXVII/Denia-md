@@ -24,6 +24,12 @@ namespace DeniaMd.Markdown
         public BlockCache Cache;
 
         /// <summary>
+        /// 代码块右上角「复制」按钮的落点：传这一段代码的原文。
+        /// 为 null 时不画按钮 —— 渲染器不碰剪贴板，落点交给宿主（也方便测试时不加按钮）。
+        /// </summary>
+        public Action<string> CopyCode;
+
+        /// <summary>
         /// 首屏同步渲染的块数上限，其余分帧补齐。
         /// 设成 0 或负数表示一次性全渲染（测试用）。
         /// </summary>
@@ -123,6 +129,14 @@ namespace DeniaMd.Markdown
         private readonly SkinTokens _t;
         private readonly MarkdownRenderOptions _options;
         private string _source = string.Empty;
+
+        /// <summary>
+        /// 行距缩放：UITK 的 Label 没有逐行行距接口，这里把「行距倍率」换算成
+        /// 段落块间距的缩放（1 = 基线 12px），整篇的疏密观感随设置改变。
+        /// </summary>
+        public float LineSpacingScale = 1f;
+
+        private float BlockGap => Mathf.Max(4f, _t.SpacingM * Mathf.Clamp(LineSpacingScale, 0.4f, 1.6f));
 
         public MarkdownRenderer(SkinTokens tokens, MarkdownRenderOptions options = null)
         {
@@ -283,7 +297,7 @@ namespace DeniaMd.Markdown
                     var container = new VisualElement();
                     container.AddToClassList("mm-md-quote");
                     container.style.marginTop = _t.SpacingS;
-                    container.style.marginBottom = _t.SpacingM;
+                    container.style.marginBottom = BlockGap;
                     RenderBlocks(quote, container, result);
 
                     // 引用块内的段落去掉底部外边距，否则框内会空出一大截
@@ -444,7 +458,7 @@ namespace DeniaMd.Markdown
             var wrap = new VisualElement();
             wrap.AddToClassList("mm-md-image");
             wrap.style.marginTop = 0;
-            wrap.style.marginBottom = _t.SpacingM;
+            wrap.style.marginBottom = BlockGap;
             wrap.style.width = Length.Percent(100);
 
             var box = new VisualElement();
@@ -573,7 +587,7 @@ namespace DeniaMd.Markdown
             {
                 var runs = RenderInlineRuns(paragraph.Inline, "mm-md-p");
                 runs.style.marginTop = 0;
-                runs.style.marginBottom = _t.SpacingM;
+                runs.style.marginBottom = BlockGap;
                 return runs;
             }
 
@@ -583,7 +597,7 @@ namespace DeniaMd.Markdown
             label.selection.isSelectable = true;
             label.userData = BuildSpan(paragraph.Span.Start, paragraph.Span.End, paragraph.Inline);
             label.style.marginTop = 0;
-            label.style.marginBottom = _t.SpacingM;
+            label.style.marginBottom = BlockGap;
             return label;
         }
 
@@ -865,7 +879,7 @@ namespace DeniaMd.Markdown
             var container = new VisualElement();
             container.AddToClassList("mm-md-table");
             container.style.marginTop = _t.SpacingS;
-            container.style.marginBottom = _t.SpacingM;
+            container.style.marginBottom = BlockGap;
             container.style.flexDirection = FlexDirection.Column;
 
             var rowIndex = 0;
@@ -951,14 +965,35 @@ namespace DeniaMd.Markdown
             container.AddToClassList("mm-md-pre");
 
             var lang = (code as FencedCodeBlock)?.Info?.Trim();
-            if (!string.IsNullOrEmpty(lang))
-            {
-                var langLabel = new Label(lang);
-                langLabel.AddToClassList("mm-md-pre__lang");
-                container.Add(langLabel);
-            }
-
             var codeText = code.Lines.ToString();
+            var canCopy = _options?.CopyCode != null && codeText.Length > 0;
+
+            // 头一行：左边语言名、右边复制按钮。按钮占着右上角就不会压到第一行代码；
+            // 没有语言名时留个弹性占位，按钮照样靠右
+            if (!string.IsNullOrEmpty(lang) || canCopy)
+            {
+                var header = new VisualElement();
+                header.AddToClassList("mm-md-pre__head");
+                header.style.flexDirection = FlexDirection.Row;
+                header.style.alignItems = Align.Center;
+                header.style.justifyContent = Justify.SpaceBetween;
+
+                if (!string.IsNullOrEmpty(lang))
+                {
+                    var langLabel = new Label(lang);
+                    langLabel.AddToClassList("mm-md-pre__lang");
+                    header.Add(langLabel);
+                }
+                else
+                {
+                    var spacer = new VisualElement { pickingMode = PickingMode.Ignore };
+                    spacer.style.flexGrow = 1;
+                    header.Add(spacer);
+                }
+
+                if (canCopy) header.Add(BuildCopyButton(codeText));
+                container.Add(header);
+            }
             var highlighted = CodeHighlighter.Highlight(codeText, lang, _t);
 
             var label = new Label(highlighted);
@@ -980,6 +1015,52 @@ namespace DeniaMd.Markdown
             container.Add(label);
 
             return container;
+        }
+
+        /// <summary>代码块右上角的「复制」小按钮：常驻半透明，指针上来变实，点一下把原文放进剪贴板。</summary>
+        private VisualElement BuildCopyButton(string codeText)
+        {
+            var button = new VisualElement { name = "mm-md-pre-copy", pickingMode = PickingMode.Position };
+            button.AddToClassList("mm-md-pre__copy");
+            button.style.width = 26;
+            button.style.height = 26;
+            button.style.flexShrink = 0;
+            button.style.marginLeft = _t.SpacingS;
+            button.style.justifyContent = Justify.Center;
+            button.style.alignItems = Align.Center;
+            button.style.borderTopLeftRadius = _t.RadiusXs;
+            button.style.borderTopRightRadius = _t.RadiusXs;
+            button.style.borderBottomLeftRadius = _t.RadiusXs;
+            button.style.borderBottomRightRadius = _t.RadiusXs;
+            button.style.backgroundColor = ColorUtil.WithAlpha(_t.BgCover, 0.62f);
+            button.style.opacity = 0.72f;
+            button.tooltip = "复制这段代码";
+
+            var icon = new VisualElement { name = "icon", pickingMode = PickingMode.Ignore };
+            icon.style.height = 15;
+            icon.style.width = 15f * 74f / 82f;      // 贴图 74×82，按高取宽不拉伸
+            var tex = Resources.Load<Texture2D>("UI/context/icon_copy");
+            if (tex != null)
+            {
+                icon.style.backgroundImage = new StyleBackground(tex);
+                icon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            }
+            button.Add(icon);
+
+            button.RegisterCallback<PointerEnterEvent>(_ => button.style.opacity = 1f);
+            button.RegisterCallback<PointerLeaveEvent>(_ => button.style.opacity = 0.72f);
+            // 按下就拦掉：预览区的自绘选区在 TrickleDown 里起手，别让它把这当成拖选
+            button.RegisterCallback<PointerDownEvent>(evt => evt.StopPropagation());
+
+            button.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+
+                // 只复制，不弹「已复制」：图标已经说明了这一步做什么，再弹字反而打断阅读
+                _options.CopyCode(codeText.TrimEnd('\n', '\r'));
+            });
+
+            return button;
         }
 
         // ==================== 行内富文本 ====================

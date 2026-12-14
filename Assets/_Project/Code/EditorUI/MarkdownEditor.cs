@@ -51,6 +51,9 @@ namespace DeniaMd.EditorUI
         private const int GutterFontSize = 11;
 
         private readonly TextField _field;
+
+        /// <summary>Tab 键插入的空格数（设置项）。≤0 时不拦截，交还焦点导航。</summary>
+        public int TabSpaces { get; set; } = 4;
         private readonly VisualElement _content;
         private readonly VisualElement _gutter;
         private readonly VisualElement _gutterDivider;
@@ -233,6 +236,25 @@ namespace DeniaMd.EditorUI
             var max = Text.Length;
             index = Math.Clamp(index, 0, max);
             selection.SelectRange(index, index);
+        }
+
+        /// <summary>
+        /// 在光标/选区处插入 <see cref="TabSpaces"/> 个空格并返回新光标位置。
+        /// Tab 键拦截在 AppShell 的根级回调里做（UITK 的焦点导航时序靠单点无法兼顾）。
+        /// </summary>
+        public int InsertTabSpaces()
+        {
+            if (TabSpaces <= 0) return -1;
+
+            var selection = _field.textSelection;
+            if (selection == null) return -1;
+
+            var text = Text;
+            var start = Math.Clamp(Math.Min(selection.selectIndex, selection.cursorIndex), 0, text.Length);
+            var end = Math.Clamp(Math.Max(selection.selectIndex, selection.cursorIndex), 0, text.Length);
+            var spaces = new string(' ', TabSpaces);
+            ReplaceRange(start, end, spaces, start + spaces.Length, start + spaces.Length);
+            return start + spaces.Length;
         }
 
         /// <summary>
