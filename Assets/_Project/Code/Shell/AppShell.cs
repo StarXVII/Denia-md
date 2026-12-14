@@ -93,6 +93,18 @@ namespace DeniaMd.Shell
         private VisualElement _recentHost;
         private Label _statusInfo;
         private Label _statusPercent;
+
+        // ---- 缩放唱片：工具条上的入口 + 弹出的唱片面板 ----
+        private VisualElement _zoomButton;
+        private VisualElement _zoomPopup;
+        private VisualElement _recordDisc;
+        private Label _zoomPercent;
+        private bool _recordDragging;
+        private float _recordAngle;        // 唱片累计旋转角（只影响观感）
+        private float _lastRecordPointerAngle;
+
+        private const float ZoomPopupSize = 300f;
+        private const float ZoomRecordSize = 220f;
         private Label _windowTitle;
         private VisualElement _progress;
         private VisualElement _ctxMenu;
@@ -2009,6 +2021,12 @@ namespace DeniaMd.Shell
 
             bar.Add(Ui.Spacer());
 
+            // 缩放唱片：侧栏按钮左边。点开是唱片面板，转唱片调字号
+            _zoomButton = Ui.ImageButton("UI/zoom/icon_record", null, 26f, 26f, 0f,
+                "缩放（转唱片调字号）", ToggleZoomPopup);
+            _zoomButton.style.marginRight = T.SpacingS;
+            bar.Add(_zoomButton);
+
             // 左右侧栏开关（T2-04 / T2-05）：素材是线稿图标，不要底板
             bar.Add(SidebarToggle("UI/menu/icon_sidebar_left", "切换左栏（Ctrl+Shift+[）",
                 () => ToggleBar(_leftBar)));
@@ -2033,6 +2051,16 @@ namespace DeniaMd.Shell
             bar.Add(_modeSwitch);
 
             _root.Add(bar);
+
+            // 面板开着时，点到唱片/面板以外就收起（按钮自己负责开关，跳过它）
+            _root.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (!ZoomPopupOpen) return;
+
+                var target = evt.target as VisualElement;
+                if (IsInside(target, _zoomPopup) || IsInside(target, _zoomButton)) return;
+                CloseZoomPopup();
+            }, TrickleDown.TrickleDown);
         }
 
         /// <summary>应用格式：自动切到编辑模式并聚焦，避免「点了没反应」。</summary>
@@ -3001,15 +3029,7 @@ namespace DeniaMd.Shell
             _statusPercent.style.unityTextAlign = TextAnchor.MiddleRight;
             _statusPercent.style.marginLeft = T.SpacingS;
 
-            _progress = Ui.ProgressBar();
-            _progress.style.width = 150;
-            _progress.tooltip = "缩放：拖动调整预览字号（50%–300%）";
-            Ui.SetProgress(_progress, ZoomRatio);
-            _progress.RegisterCallback<PointerDownEvent>(OnZoomPointerDown);
-            _progress.RegisterCallback<PointerMoveEvent>(OnZoomPointerMove);
-            _progress.RegisterCallback<PointerUpEvent>(OnZoomPointerUp);
-
-            bar.Add(_progress);
+            // 缩放滑块已搬进「唱片」弹窗（缩放唱片 → 右下角），状态栏只留阅读进度
             bar.Add(_statusPercent);
             _root.Add(bar);
         }
@@ -3018,12 +3038,180 @@ namespace DeniaMd.Shell
 
         private float ZoomRatio => Mathf.Clamp01((_zoom - 0.5f) / 2.5f);
 
-        /// <summary>设定预览缩放（0.5–3）：同步滑块位置并重排预览。</summary>
-        public void SetZoom(float zoom)
+        /// <summary>
+        /// 缩放面板：粉底方形容器 + 唱片 + 右下角的滑块与百分比。
+        /// 拖唱片顺时针放大、逆时针缩小；面板只建一次，之后只切显示。
+        /// </summary>
+        private void EnsureZoomPopup()
+        {
+            if (_zoomPopup != null) return;
+
+            _zoomPopup = new VisualElement { name = "mm-zoom-popup" };
+            _zoomPopup.style.position = Position.Absolute;
+            _zoomPopup.style.width = ZoomPopupSize;
+            _zoomPopup.style.height = ZoomPopupSize;
+            _zoomPopup.style.display = DisplayStyle.None;
+            // 素材是 142px 的方钮（描边 9px、大圆角），拉成 300 会变成粗黑框；
+            // 走九宫格：四角/描边保持原样，只有中间那圈粉色被拉伸
+            Ui.SetSlicedBackground(_zoomPopup, "UI/search/btn_square_pink", 46, 46, 46, 46);
+
+            var inset = (ZoomPopupSize - ZoomRecordSize) * 0.5f;
+
+            _recordDisc = new VisualElement { name = "mm-zoom-record", pickingMode = PickingMode.Position };
+            _recordDisc.style.position = Position.Absolute;
+            _recordDisc.style.left = inset;
+            _recordDisc.style.top = 22;
+            _recordDisc.style.width = ZoomRecordSize;
+            _recordDisc.style.height = ZoomRecordSize;
+            Ui.SetBackground(_recordDisc, "UI/zoom/record", true);
+            _recordDisc.tooltip = "顺时针拖动放大 · 逆时针缩小";
+            _recordDisc.RegisterCallback<PointerDownEvent>(OnRecordPointerDown);
+            _recordDisc.RegisterCallback<PointerMoveEvent>(OnRecordPointerMove);
+            _recordDisc.RegisterCallback<PointerUpEvent>(OnRecordPointerUp);
+            _zoomPopup.Add(_recordDisc);
+
+            // 右下角：旧滑块挪过来 + 当前缩放百分比
+            var footer = Ui.Row();
+            footer.style.position = Position.Absolute;
+            footer.style.left = inset;
+            footer.style.right = inset - 8;
+            footer.style.bottom = 16;
+            footer.style.justifyContent = Justify.FlexEnd;
+            footer.style.alignItems = Align.Center;
+
+            _progress = Ui.ProgressBar();
+            _progress.style.width = 108;
+            _progress.tooltip = "拖动调整字号（50%–300%）";
+            Ui.SetProgress(_progress, ZoomRatio);
+            _progress.RegisterCallback<PointerDownEvent>(OnZoomPointerDown);
+            _progress.RegisterCallback<PointerMoveEvent>(OnZoomPointerMove);
+            _progress.RegisterCallback<PointerUpEvent>(OnZoomPointerUp);
+            footer.Add(_progress);
+
+            _zoomPercent = Ui.Text("100%", "mm-text--caption");
+            _zoomPercent.style.minWidth = 42;
+            _zoomPercent.style.marginLeft = T.SpacingS;
+            _zoomPercent.style.unityTextAlign = TextAnchor.MiddleRight;
+            _zoomPercent.style.color = T.InkDark;
+            footer.Add(_zoomPercent);
+
+            _zoomPopup.Add(footer);
+            _root.Add(_zoomPopup);
+
+            // 面板是懒建的（晚于全局那一次 Bind），内部的滑块轨道/手柄样式要补绑，
+            // 否则轨道和手柄都是透明色，看起来像只剩一个百分比
+            SkinBinder.Bind(_zoomPopup, T);
+            UpdateZoomWidgets();
+        }
+
+        private bool ZoomPopupOpen => _zoomPopup != null && _zoomPopup.style.display.value == DisplayStyle.Flex;
+
+        private void ToggleZoomPopup()
+        {
+            if (ZoomPopupOpen) CloseZoomPopup();
+            else OpenZoomPopup();
+        }
+
+        private void OpenZoomPopup()
+        {
+            EnsureZoomPopup();
+            UpdateZoomWidgets();
+
+            // 贴在按钮正下方、水平居中，再夹回窗口内（窄窗口时不会跑出屏幕）
+            var button = _root.WorldToLocal(_zoomButton.worldBound);
+            var left = Mathf.Clamp(button.center.x - ZoomPopupSize * 0.5f, 8f,
+                Mathf.Max(8f, _root.layout.width - ZoomPopupSize - 8f));
+            var top = Mathf.Clamp(button.yMax + 8f, 8f,
+                Mathf.Max(8f, _root.layout.height - ZoomPopupSize - 8f));
+
+            _zoomPopup.style.left = left;
+            _zoomPopup.style.top = top;
+            _zoomPopup.style.display = DisplayStyle.Flex;
+            _zoomPopup.BringToFront();
+        }
+
+        /// <summary>调试用：启动后把缩放面板打开（<c>-denia-zoom</c>，<c>-denia-zoom=1.5</c> 可指定倍率）。</summary>
+        public void DebugOpenZoom(float zoom = 0f) => _root.schedule.Execute(() =>
+        {
+            if (zoom > 0f) SetZoom(zoom);
+            OpenZoomPopup();
+        }).ExecuteLater(600);
+
+        private void CloseZoomPopup()
+        {
+            if (_zoomPopup != null) _zoomPopup.style.display = DisplayStyle.None;
+        }
+
+        private void UpdateZoomWidgets()
+        {
+            if (_progress != null) Ui.SetProgress(_progress, ZoomRatio);
+            if (_zoomPercent != null) _zoomPercent.text = Mathf.RoundToInt(_zoom * 100f) + "%";
+        }
+
+        /// <summary>转唱片：一圈 100% 字号，顺时针放大。拖动过程只动滑块，停手再重排。</summary>
+        private void OnRecordPointerDown(PointerDownEvent evt)
+        {
+            _recordDragging = true;
+            _recordDisc.CapturePointer(evt.pointerId);
+            _lastRecordPointerAngle = AngleAroundRecord(evt.position);
+            evt.StopPropagation();
+        }
+
+        private void OnRecordPointerMove(PointerMoveEvent evt)
+        {
+            if (!_recordDragging || !_recordDisc.HasPointerCapture(evt.pointerId)) return;
+
+            var angle = AngleAroundRecord(evt.position);
+            var delta = Mathf.DeltaAngle(_lastRecordPointerAngle, angle);   // -180..180，自动过零点
+            _lastRecordPointerAngle = angle;
+
+            // 唱片跟着指针一起转，手感才对得上
+            _recordAngle += delta;
+            _recordDisc.style.rotate = new Rotate(new Angle(_recordAngle, AngleUnit.Degree));
+
+            SetZoom(_zoom + delta / 360f, rerender: false);
+            ScheduleZoomRender();
+            evt.StopPropagation();
+        }
+
+        private void OnRecordPointerUp(PointerUpEvent evt)
+        {
+            if (!_recordDragging) return;
+
+            _recordDragging = false;
+            if (_recordDisc.HasPointerCapture(evt.pointerId)) _recordDisc.ReleasePointer(evt.pointerId);
+            RenderDocument(true);
+            evt.StopPropagation();
+        }
+
+        private float AngleAroundRecord(Vector2 panelPos)
+        {
+            var centre = _recordDisc.worldBound.center;
+            var d = panelPos - centre;
+            return Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+        }
+
+        private void ScheduleZoomRender()
+        {
+            _zoomRender?.Pause();
+            _zoomRender = _root.schedule.Execute(() => RenderDocument(true));
+            _zoomRender.ExecuteLater(140);
+        }
+
+        /// <summary>指针是否落在 <paramref name="ancestor"/> 里（含自身）。</summary>
+        private static bool IsInside(VisualElement element, VisualElement ancestor)
+        {
+            for (var e = element; e != null; e = e.parent)
+                if (e == ancestor) return true;
+            return false;
+        }
+
+        /// <summary>设定预览缩放（0.5–3）：同步滑块/百分比；<paramref name="rerender"/> 为 false 时交给调用方节流。</summary>
+        public void SetZoom(float zoom, bool rerender = true)
         {
             _zoom = Mathf.Clamp(zoom, 0.5f, 3f);
-            if (_progress != null) Ui.SetProgress(_progress, ZoomRatio);
-            RenderDocument(true);
+            UpdateZoomWidgets();
+            if (rerender) RenderDocument(true);
         }
 
         private void OnZoomPointerDown(PointerDownEvent evt)
@@ -3049,12 +3237,10 @@ namespace DeniaMd.Shell
 
             var ratio = Mathf.Clamp01(evt.localPosition.x / width);
             _zoom = 0.5f + ratio * 2.5f;
-            Ui.SetProgress(_progress, ratio);
 
-            // 拖动过程只动滑块，停手后再重排预览，避免每帧重建整篇文档
-            _zoomRender?.Pause();
-            _zoomRender = _root.schedule.Execute(() => RenderDocument(true));
-            _zoomRender.ExecuteLater(140);
+            // 拖动过程只动滑块与百分比，停手后再重排预览，避免每帧重建整篇文档
+            UpdateZoomWidgets();
+            ScheduleZoomRender();
         }
 
         // ==================== 文档 ====================
@@ -4228,6 +4414,7 @@ namespace DeniaMd.Shell
                 if (_settingsLayer != null) { CloseSettings(); evt.StopPropagation(); return; }
                 if (_confirmLayer != null) { CloseConfirm(); evt.StopPropagation(); return; }
                 if (_myPanel != null) { CloseMyPanel(); evt.StopPropagation(); return; }
+                if (ZoomPopupOpen) { CloseZoomPopup(); evt.StopPropagation(); return; }
                 if (_findBar != null && _findBar.IsOpen) { _findBar.Close(); evt.StopPropagation(); }
             }, TrickleDown.TrickleDown);
 

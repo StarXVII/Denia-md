@@ -98,6 +98,7 @@ namespace DeniaMd.Shell
                 RunRenderTwice(shell);
                 RunCloseConfirm(shell);
                 RunOpenSettings(shell);
+                RunOpenZoom(shell);
                 RunNameInput(shell);
                 ApplyStartupZoom(shell);
                 ApplyStartupMenu(shell);
@@ -284,6 +285,30 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>调试用：<c>-denia-settings</c> 直接打开设置面板。</summary>
+        /// <summary>调试用：<c>-denia-zoom</c> 启动后直接把缩放唱片面板打开，供截图回归。</summary>
+        private static void RunOpenZoom(AppShell shell)
+        {
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                {
+                    if (!a.StartsWith("-denia-zoom", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    var zoom = 0f;
+                    var eq = a.IndexOf('=');
+                    if (eq > 0) float.TryParse(a.Substring(eq + 1), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out zoom);
+
+                    shell.DebugOpenZoom(zoom);
+                    return;
+                }
+            }
+            catch
+            {
+                // 调试参数异常不影响启动
+            }
+        }
+
         private static void RunOpenSettings(AppShell shell)
         {
             try
