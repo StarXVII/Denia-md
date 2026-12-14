@@ -136,8 +136,7 @@ namespace DeniaMd.Shell
         // 右栏在预览之后绘制，正好能贴在滚动条右沿。位置每次滚动按「里程碑内容 y − 当前滚动」算，
         // 表现就像贴着一张立绘随正文往上走。同一时刻只显示一张（后到的那张替换前一张），
         // 短文档里三个里程碑挤在一屏内时才不会几张叠在一起。
-        private VisualElement _milestoneArt;
-        private int _milestoneIndex = -1;
+        private readonly List<VisualElement> _milestones = new List<VisualElement>();
         private static readonly float[] MilestoneRatios = { 0.25f, 0.5f, 0.75f };
         private const float MilestoneWidth = 128f;
 
@@ -187,6 +186,7 @@ namespace DeniaMd.Shell
         private Label _panelSignLabel;
         private VisualElement _myPanel;
         private VisualElement _previewHost;
+        private VisualElement _scrollOverlay;
         private VisualElement _scrollTrack;
         private VisualElement _scrollThumb;
         private bool _scrollDragging;
@@ -2106,6 +2106,10 @@ namespace DeniaMd.Shell
 
             _root.Add(body);
 
+            // 预览滚动条覆盖层要盖在右栏之上（立绘贴在栏边时由它压住），
+            // 但它是建中间区时挂到 _root 的、早于 body，这里再挂一次把它移到最上
+            if (_scrollOverlay != null) _root.Add(_scrollOverlay);
+
             // 窄屏（<900px）时右栏收起、左栏改浮层（T2-01）
             _root.RegisterCallback<GeometryChangedEvent>(_ => ApplyResponsive());
 
@@ -2823,7 +2827,10 @@ namespace DeniaMd.Shell
 
         private void BuildScrollOverlay()
         {
-            var (_, track, thumb) = CreateScrollbarVisual(_previewHost);
+            // 挂在 _root：要和右栏比层级。预览区自己的 subtree 在右栏之前绘制，
+            // 放里面就会被立绘盖住；挂根上、再在 BuildBody 末尾提到最前，才是「滚动条压立绘」
+            var (overlay, track, thumb) = CreateScrollbarVisual(_root);
+            _scrollOverlay = overlay;
             _scrollTrack = track;
             _scrollThumb = thumb;
 
@@ -2876,9 +2883,34 @@ namespace DeniaMd.Shell
             _previewScroll.scrollOffset = new Vector2(_previewScroll.scrollOffset.x, max * ratio);
         }
 
+        /// <summary>
+        /// 把根上的滚动条覆盖层摆到预览右沿：宽度 12、贴着预览顶/底。
+        /// 预览不在树上（编辑模式）或没尺寸时整条收起。
+        /// </summary>
+        private void LayoutScrollOverlay()
+        {
+            if (_scrollOverlay == null || _previewHost == null) return;
+
+            var host = _previewHost.worldBound;
+            var show = _previewHost.parent != null &&
+                       host.height > 1f && host.width > 1f && !float.IsNaN(host.height);
+
+            _scrollOverlay.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show) return;
+
+            var root = _root.worldBound;
+            _scrollOverlay.style.right = StyleKeyword.Auto;
+            _scrollOverlay.style.bottom = StyleKeyword.Auto;
+            _scrollOverlay.style.left = host.xMax - root.xMin - 12f;
+            _scrollOverlay.style.top = host.yMin - root.yMin;
+            _scrollOverlay.style.height = host.height;
+        }
+
         private void UpdateScrollbar()
         {
             if (_scrollTrack == null || _scrollThumb == null || _previewHost == null) return;
+
+            LayoutScrollOverlay();
 
             // 视口高：优先取 ScrollView 的 contentViewport（真正裁剪内容的元素）
             var viewH = _previewScroll.contentViewport.layout.height;
@@ -3004,90 +3036,81 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>
-        /// 右栏左侧的进度提示：一张立绘，按当前越过的里程碑换贴图。
-        /// 左沿对齐右栏左边（也就是预览滚动条的右沿），滚动条始终露在最外面。
+        /// 右栏左侧的进度提示：三张立绘各占一层，谁被越过就由谁出来。
+        /// 左沿往滚动条底下探 6px（滚动条覆盖层挂在 _root 最上层会压住它），
+        /// 看起来像从侧栏和滚动条之间夹出来。
         /// </summary>
         private void BuildMilestoneLayer(VisualElement side)
         {
-            _milestoneArt = new VisualElement { name = "mm-milestone", pickingMode = PickingMode.Ignore };
-            _milestoneArt.style.position = Position.Absolute;
-            // 绝对定位是相对「内边距内」算的，右栏有 SpacingM 左内边距；
-            // 减掉它，左沿才真正贴到栏边界（也就是预览滚动条的右沿）
-            _milestoneArt.style.left = -T.SpacingM;
-            _milestoneArt.style.top = 0;
-            _milestoneArt.style.width = MilestoneWidth;
-            _milestoneArt.style.height = MilestoneWidth * 4f / 3f;
-            _milestoneArt.style.display = DisplayStyle.None;
-            side.Add(_milestoneArt);
+            for (var i = 0; i < MilestoneRatios.Length; i++)
+            {
+                var ratio = Mathf.RoundToInt(MilestoneRatios[i] * 100f);
+                var art = new VisualElement
+                {
+                    name = "mm-milestone-" + ratio,
+                    pickingMode = PickingMode.Ignore,
+                };
+                art.style.position = Position.Absolute;
+                // 绝对定位按内边距内算；减掉内边距再往里探 6px，左沿就被滚动条压住一点
+                art.style.left = -T.SpacingM - 6f;
+                art.style.width = MilestoneWidth;
+                art.style.display = DisplayStyle.None;
+
+                var path = "UI/progress/" + ratio;
+                var aspect = Ui.TextureAspect(path);
+                art.style.height = MilestoneWidth / Mathf.Max(0.15f, aspect);
+                Ui.SetBackground(art, path, true);
+
+                side.Add(art);
+                _milestones.Add(art);
+            }
 
             UpdateProgressMilestones();
         }
 
         /// <summary>
-        /// 随滚动摆位置：里程碑对应滚动量之上再压 0.9 屏，读到该比例时它刚从下方露头，
-        /// 继续读就整张往上走、从顶端出去。只显示「已越过、且还在屏内」的那一张；
-        /// 只有阅读模式才出现（分栏/编辑没有阅读进度可言）。
+        /// 每张立绘按自己的里程碑算位置：y = 比例 × 可滚动距离 + 0.8 × 视口高 − 当前滚动。
+        /// 越过该比例才露头，之后与正文同速上移、从顶端离开。
+        /// 短文档里几个里程碑挤在一屏内时，它们会**同时存在**（各在各的高度），不再互相顶掉。
         /// </summary>
         private void UpdateProgressMilestones()
         {
-            if (_milestoneArt == null) return;
+            if (_milestones.Count == 0) return;
 
             var scroller = _previewScroll?.verticalScroller;
             var viewH = _previewScroll?.contentViewport.layout.height ?? 0f;
-            // 只有可滚动距离够走完一程才谈得上「滚出来又滚出去」；
-            // 一屏就到底的短文放上去只会三张挤在底部，不如不放
-            if (_mode != AppMode.Read || scroller == null || viewH <= 1f ||
-                scroller.highValue < viewH * 0.5f)
+            var show = _mode == AppMode.Read && scroller != null && viewH > 1f && scroller.highValue > 1f;
+
+            if (!show)
             {
-                _milestoneArt.style.display = DisplayStyle.None;
-                _milestoneIndex = -1;
+                foreach (var art in _milestones) art.style.display = DisplayStyle.None;
                 return;
             }
 
             var max = (float)scroller.highValue;
             var scroll = (float)scroller.value;
-            var height = _milestoneArt.resolvedStyle.height;
-            if (float.IsNaN(height) || height <= 1f) height = MilestoneWidth * 4f / 3f;
 
-            // 读到文末就把提示收掉（短文档里 75% 那张会在底部一直挂着，很碍眼）
-            if (scroll >= max - 1f)
+            for (var i = 0; i < _milestones.Count; i++)
             {
-                _milestoneArt.style.display = DisplayStyle.None;
-                _milestoneIndex = -1;
-                return;
-            }
-
-            // 从高往低挑：越过比例之后，只要还没被滚出上边界就显示这一张
-            var pick = -1;
-            var top = 0f;
-            for (var i = MilestoneRatios.Length - 1; i >= 0; i--)
-            {
+                var art = _milestones[i];
                 var threshold = MilestoneRatios[i] * max;
-                if (scroll < threshold) continue;
+
+                // 没越过之前不出现（否则短文里一打开就三张堆在底部）
+                if (scroll < threshold - 0.5f)
+                {
+                    art.style.display = DisplayStyle.None;
+                    continue;
+                }
+
+                var height = art.resolvedStyle.height;
+                if (float.IsNaN(height) || height <= 1f) height = MilestoneWidth * 4f / 3f;
 
                 var y = threshold + viewH * 0.8f - scroll;
-                if (y + height <= 0f) continue;      // 已经滚过上面了
-                pick = i;
-                top = y;
-                break;
-            }
+                var visible = y < viewH && y + height > 0f;
 
-            if (pick < 0)
-            {
-                _milestoneArt.style.display = DisplayStyle.None;
-                _milestoneIndex = -1;
-                return;
+                art.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (visible) art.style.top = y;
             }
-
-            if (pick != _milestoneIndex)
-            {
-                _milestoneIndex = pick;
-                var path = "UI/progress/" + Mathf.RoundToInt(MilestoneRatios[pick] * 100f);
-                Ui.SetBackground(_milestoneArt, path, true);
-            }
-
-            _milestoneArt.style.display = DisplayStyle.Flex;
-            _milestoneArt.style.top = top;
         }
 
         private VisualElement BuildSticker()
