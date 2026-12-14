@@ -91,6 +91,10 @@ namespace DeniaMd.Shell
         private readonly Markdown.BlockCache _blockCache = new Markdown.BlockCache();
         private VisualElement _fileListHost;
         private VisualElement _recentHost;
+
+        /// <summary>左栏的列表滚动容器：文档多了以后「最近打开」要能滚，滚轮由根层定向驱动（见 OnLeftBarWheel）。</summary>
+        private ScrollView _leftScroll;
+        private VisualElement _leftScrollHost;
         private Label _statusInfo;
         private Label _statusPercent;
 
@@ -2175,20 +2179,35 @@ namespace DeniaMd.Shell
             search.style.marginBottom = T.SpacingM;
             side.Add(search);
 
+            // 列表区滚动：文档堆多以后原来会直接顶出栏底，最后几条只剩半行字。
+            // 搜索框与底部资料位固定在两头，只让中间的列表滚。
+            _leftScroll = new ScrollView(ScrollViewMode.Vertical);
+            _leftScroll.AddToClassList("mm-scroll");
+            _leftScroll.style.flexGrow = 1;
+            // 弹性项必须能被压到视口高度，否则它按内容长高 = 永远没有可滚动余量
+            _leftScroll.style.minHeight = 0;
+
+            _leftScrollHost = Ui.Column();
+            _leftScrollHost.style.flexShrink = 0;
+            _leftScroll.Add(_leftScrollHost);
+            side.Add(_leftScroll);
+
             var recentFold = new Ui.Fold("最近打开", true, Ui.FolderIcon());
             _recentHost = Ui.Column();
             recentFold.Body.Add(_recentHost);
-            side.Add(recentFold);
+            _leftScrollHost.Add(recentFold);
 
             var dirFold = new Ui.Fold("当前目录");
             _fileListHost = Ui.Column();
             dirFold.Body.Add(_fileListHost);
-            side.Add(dirFold);
+            _leftScrollHost.Add(dirFold);
 
             var favFold = new Ui.Fold("收藏");
-            side.Add(favFold);
+            _leftScrollHost.Add(favFold);
 
-            side.Add(Ui.Spacer());
+            // 滚轮：UITK 自己派发会命中过期缓存（大纲那段踩过），在根层按指针位置定向驱动
+            _root.RegisterCallback<WheelEvent>(OnLeftBarWheel, TrickleDown.TrickleDown);
+
             side.Add(BuildProfile());
             side.Add(LeftResizeHandle(side));
             return side;
@@ -4684,6 +4703,24 @@ namespace DeniaMd.Shell
             // UITK 的 delta.y 向下为正，与 scrollOffset 同向
             var y = Mathf.Clamp(_outlineScroll.scrollOffset.y + evt.delta.y * 20f, 0f, max);
             _outlineScroll.scrollOffset = new Vector2(0f, y);
+            evt.StopPropagation();
+        }
+
+        /// <summary>
+        /// 左栏列表滚轮：指针落在列表视口里才驱动，其余情况原样放行（正文、大纲各走各的）。
+        /// 滚轮量乘 20，与大纲栏一致。
+        /// </summary>
+        private void OnLeftBarWheel(WheelEvent evt)
+        {
+            if (_leftScroll == null || _leftScrollHost == null) return;
+            if (!_leftScroll.worldBound.Contains(evt.mousePosition)) return;
+
+            var viewH = _leftScroll.contentViewport.layout.height;
+            var max = Mathf.Max(0f, _leftScrollHost.layout.height - viewH);
+            if (max <= 0.1f) return;    // 没溢出就不吃事件
+
+            var y = Mathf.Clamp(_leftScroll.scrollOffset.y + evt.delta.y * 20f, 0f, max);
+            _leftScroll.scrollOffset = new Vector2(0f, y);
             evt.StopPropagation();
         }
 
