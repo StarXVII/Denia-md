@@ -2083,7 +2083,11 @@ namespace DeniaMd.Shell
             host.Add(overlay);
             _myPanel = overlay;
 
-            // 卡片是懒建的，标签刚创建完，把当前资料填进去
+            // 卡片是懒建的，错过了 Build 时那次 SkinBinder.Bind(_root)，
+            // 名字的粗体字面要靠它才生效，所以这里补绑一次
+            SkinBinder.Bind(card, T);
+
+            // 标签刚创建完，把当前资料填进去
             ApplyProfile();
 
             // 落位：贴在用户块上方，越界时往回收
