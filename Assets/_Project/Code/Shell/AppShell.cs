@@ -1189,6 +1189,13 @@ namespace DeniaMd.Shell
         {
             if (avatar == null) return;
 
+            // 三处头像统一裁成圆形（侧栏、我的卡片、设置页缩略图）
+            avatar.style.borderTopLeftRadius = 999;
+            avatar.style.borderTopRightRadius = 999;
+            avatar.style.borderBottomLeftRadius = 999;
+            avatar.style.borderBottomRightRadius = 999;
+            avatar.style.overflow = Overflow.Hidden;
+
             if (_avatarTexture != null)
             {
                 avatar.style.backgroundImage = new StyleBackground(_avatarTexture);
