@@ -130,6 +130,17 @@ namespace DeniaMd.Shell
         private float _zoom = 1f;
         private IVisualElementScheduledItem _zoomRender;
         private VisualElement _leftBar;
+
+        // ---- 阅读进度提示（25% / 50% / 75%）----
+        // 挂在右栏里、贴着滚动条那一条：预览区自己会裁内容，提示放不出去；
+        // 右栏在预览之后绘制，正好能贴在滚动条右沿。位置每次滚动按「里程碑内容 y − 当前滚动」算，
+        // 表现就像贴着一张立绘随正文往上走。同一时刻只显示一张（后到的那张替换前一张），
+        // 短文档里三个里程碑挤在一屏内时才不会几张叠在一起。
+        private VisualElement _milestoneArt;
+        private int _milestoneIndex = -1;
+        private static readonly float[] MilestoneRatios = { 0.25f, 0.5f, 0.75f };
+        private const float MilestoneWidth = 128f;
+
         private VisualElement _rightBar;
         private Ui.SegmentedControl _modeSwitch;
 
@@ -2561,6 +2572,7 @@ namespace DeniaMd.Shell
             _previewScroll.verticalScroller.valueChanged += _ =>
             {
                 UpdateProgress();
+                UpdateProgressMilestones();
                 UpdateOutlineActive();
                 UpdatePaneArtOffset();
             };
@@ -2985,7 +2997,97 @@ namespace DeniaMd.Shell
 
             side.Add(outlineFold);
             side.Add(BuildSticker());
+
+            // 进度提示压在最上层（但只占右栏，不盖滚动条本身）
+            BuildMilestoneLayer(side);
             return side;
+        }
+
+        /// <summary>
+        /// 右栏左侧的进度提示：一张立绘，按当前越过的里程碑换贴图。
+        /// 左沿对齐右栏左边（也就是预览滚动条的右沿），滚动条始终露在最外面。
+        /// </summary>
+        private void BuildMilestoneLayer(VisualElement side)
+        {
+            _milestoneArt = new VisualElement { name = "mm-milestone", pickingMode = PickingMode.Ignore };
+            _milestoneArt.style.position = Position.Absolute;
+            // 绝对定位是相对「内边距内」算的，右栏有 SpacingM 左内边距；
+            // 减掉它，左沿才真正贴到栏边界（也就是预览滚动条的右沿）
+            _milestoneArt.style.left = -T.SpacingM;
+            _milestoneArt.style.top = 0;
+            _milestoneArt.style.width = MilestoneWidth;
+            _milestoneArt.style.height = MilestoneWidth * 4f / 3f;
+            _milestoneArt.style.display = DisplayStyle.None;
+            side.Add(_milestoneArt);
+
+            UpdateProgressMilestones();
+        }
+
+        /// <summary>
+        /// 随滚动摆位置：里程碑对应滚动量之上再压 0.9 屏，读到该比例时它刚从下方露头，
+        /// 继续读就整张往上走、从顶端出去。只显示「已越过、且还在屏内」的那一张；
+        /// 只有阅读模式才出现（分栏/编辑没有阅读进度可言）。
+        /// </summary>
+        private void UpdateProgressMilestones()
+        {
+            if (_milestoneArt == null) return;
+
+            var scroller = _previewScroll?.verticalScroller;
+            var viewH = _previewScroll?.contentViewport.layout.height ?? 0f;
+            // 只有可滚动距离够走完一程才谈得上「滚出来又滚出去」；
+            // 一屏就到底的短文放上去只会三张挤在底部，不如不放
+            if (_mode != AppMode.Read || scroller == null || viewH <= 1f ||
+                scroller.highValue < viewH * 0.5f)
+            {
+                _milestoneArt.style.display = DisplayStyle.None;
+                _milestoneIndex = -1;
+                return;
+            }
+
+            var max = (float)scroller.highValue;
+            var scroll = (float)scroller.value;
+            var height = _milestoneArt.resolvedStyle.height;
+            if (float.IsNaN(height) || height <= 1f) height = MilestoneWidth * 4f / 3f;
+
+            // 读到文末就把提示收掉（短文档里 75% 那张会在底部一直挂着，很碍眼）
+            if (scroll >= max - 1f)
+            {
+                _milestoneArt.style.display = DisplayStyle.None;
+                _milestoneIndex = -1;
+                return;
+            }
+
+            // 从高往低挑：越过比例之后，只要还没被滚出上边界就显示这一张
+            var pick = -1;
+            var top = 0f;
+            for (var i = MilestoneRatios.Length - 1; i >= 0; i--)
+            {
+                var threshold = MilestoneRatios[i] * max;
+                if (scroll < threshold) continue;
+
+                var y = threshold + viewH * 0.8f - scroll;
+                if (y + height <= 0f) continue;      // 已经滚过上面了
+                pick = i;
+                top = y;
+                break;
+            }
+
+            if (pick < 0)
+            {
+                _milestoneArt.style.display = DisplayStyle.None;
+                _milestoneIndex = -1;
+                return;
+            }
+
+            if (pick != _milestoneIndex)
+            {
+                _milestoneIndex = pick;
+                var path = "UI/progress/" + Mathf.RoundToInt(MilestoneRatios[pick] * 100f);
+                Ui.SetBackground(_milestoneArt, path, true);
+            }
+
+            _milestoneArt.style.display = DisplayStyle.Flex;
+            _milestoneArt.style.top = top;
         }
 
         private VisualElement BuildSticker()
@@ -3649,7 +3751,11 @@ namespace DeniaMd.Shell
             RebuildOutline();
             UpdateStatus();
 
-            _root.schedule.Execute(UpdateProgress).ExecuteLater(16);
+            _root.schedule.Execute(() =>
+            {
+                UpdateProgress();
+                UpdateProgressMilestones();
+            }).ExecuteLater(16);
 
             if (keepScroll)
                 _root.schedule.Execute(() =>
