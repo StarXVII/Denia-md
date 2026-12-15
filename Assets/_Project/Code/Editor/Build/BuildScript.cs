@@ -64,7 +64,10 @@ namespace DeniaMd.EditorTools
 
         private static void ApplyAppIcon(BuildTarget target)
         {
-            if (target != BuildTarget.StandaloneWindows64 && target != BuildTarget.StandaloneLinux64)
+            // 三端都用同一套 Standalone 图标槽位；之前漏了 macOS
+            if (target != BuildTarget.StandaloneWindows64
+                && target != BuildTarget.StandaloneLinux64
+                && target != BuildTarget.StandaloneOSX)
                 return;
 
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(AppIconPath);
