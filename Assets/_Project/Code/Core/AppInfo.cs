@@ -8,7 +8,7 @@ namespace DeniaMd.Core
         public const string DisplayName = "Denia-md";
 
         /// <summary>语义化版本，发布时与 PlayerSettings.bundleVersion 同步。</summary>
-        public const string Version = "0.1.0-dev";
+        public const string Version = "1.0.0";
 
         public const string RepositoryUrl = "https://github.com/DeniaMd/Denia-md";
 
