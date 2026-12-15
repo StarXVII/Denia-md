@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using DeniaMd.Core;
 using UnityEngine;
 
 namespace DeniaMd.Theme
@@ -54,6 +58,7 @@ namespace DeniaMd.Theme
         public Texture2D SidebarLeft { get; private set; }
         public Texture2D SidebarRight { get; private set; }
         public Texture2D WindowBackground { get; private set; }
+        public Texture2D PaneDecoImage { get; private set; }
         public Color Overlay { get; private set; }
         public Texture2D HeroImage { get; private set; }
         public int HeroHeight { get; private set; }
@@ -99,6 +104,7 @@ namespace DeniaMd.Theme
                 SidebarLeft = textures?.Resolve(bg.sidebarLeft),
                 SidebarRight = textures?.Resolve(bg.sidebarRight),
                 WindowBackground = textures?.Resolve(bg.window),
+                PaneDecoImage = textures?.Resolve(bg.paneDeco),
                 Overlay = Resolve(bg.overlay, nameof(bg.overlay), "rgba(251,240,247,0.72)"),
 
                 HeroImage = textures?.Resolve(hero.image),
@@ -111,7 +117,9 @@ namespace DeniaMd.Theme
                 Avatar = textures?.Resolve(decor.avatar),
                 Sticker = textures?.Resolve(decor.sticker),
                 AppName = string.IsNullOrEmpty(decor.appName) ? "Denia-md" : decor.appName,
-                VersionLabel = decor.version ?? string.Empty,
+                // 版本号以程序为准，不从皮肤文件读：皮肤的用户副本只在首次复制，
+                // 之后再改内置皮肤，老用户看到的永远是旧版本号
+                VersionLabel = "v" + AppInfo.Version,
 
                 BgMain = Resolve(p.bgMain, nameof(p.bgMain), fallback.bgMain),
                 BgCover = Resolve(p.bgCover, nameof(p.bgCover), fallback.bgCover),
@@ -209,6 +217,85 @@ namespace DeniaMd.Theme
 
             _cache[name] = tex;
             return tex;
+        }
+    }
+
+    /// <summary>
+    /// 从皮肤压缩包解出的目录里按文件名加载贴图（不带扩展名，自动尝试常见图片格式）；
+    /// 目录里没有时回退到内置 <c>Resources/Skins/</c>，所以皮肤包可以只覆盖部分素材。
+    /// </summary>
+    public sealed class SkinTextureResolver : TextureResolver
+    {
+        private static readonly string[] Extensions = { ".png", ".jpg", ".jpeg", ".webp", ".bmp" };
+        private static readonly Dictionary<string, Texture2D> Cache =
+            new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        private readonly string _dir;
+        private readonly TextureResolver _fallback;
+
+        public SkinTextureResolver(string dir, TextureResolver fallback = null)
+        {
+            _dir = dir;
+            _fallback = fallback ?? ResourcesTextureResolver.Instance;
+        }
+
+        public Texture2D Resolve(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+
+            if (!string.IsNullOrEmpty(_dir))
+            {
+                var file = FindFile(_dir, name);
+                if (file != null)
+                {
+                    try
+                    {
+                        // 文件被重新导入（覆盖安装）后 mtime 会变，缓存自动失效
+                        var key = file + "|" + File.GetLastWriteTimeUtc(file).Ticks;
+                        if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+                        var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                        if (tex.LoadImage(File.ReadAllBytes(file)))
+                        {
+                            Cache[key] = tex;
+                            return tex;
+                        }
+
+                        if (Application.isPlaying) UnityEngine.Object.Destroy(tex);
+                        else UnityEngine.Object.DestroyImmediate(tex);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogWarning($"[Theme] 读取皮肤贴图失败 {file}: {e.Message}");
+                    }
+                }
+            }
+
+            return _fallback?.Resolve(name);
+        }
+
+        private static string FindFile(string dir, string name)
+        {
+            try
+            {
+                if (name.IndexOf('.') > 0)
+                {
+                    var direct = Path.Combine(dir, name);
+                    if (File.Exists(direct)) return direct;
+                }
+
+                foreach (var ext in Extensions)
+                {
+                    var path = Path.Combine(dir, name + ext);
+                    if (File.Exists(path)) return path;
+                }
+            }
+            catch
+            {
+                // 目录不可读就当没找到
+            }
+
+            return null;
         }
     }
 
