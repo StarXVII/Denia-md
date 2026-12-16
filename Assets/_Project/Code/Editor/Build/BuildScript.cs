@@ -25,6 +25,8 @@ namespace DeniaMd.EditorTools
 
         public static void BuildLinux() => Build(BuildTarget.StandaloneLinux64, "Build/Linux", ProductName);
 
+        public static void BuildAndroid() => Build(BuildTarget.Android, "Build/Android", ProductName + ".apk");
+
         private static void Build(BuildTarget target, string outputDir, string executableName)
         {
             var scenes = EnabledScenes;
@@ -64,11 +66,15 @@ namespace DeniaMd.EditorTools
 
         private static void ApplyAppIcon(BuildTarget target)
         {
-            // 三端都用同一套 Standalone 图标槽位；之前漏了 macOS
-            if (target != BuildTarget.StandaloneWindows64
-                && target != BuildTarget.StandaloneLinux64
-                && target != BuildTarget.StandaloneOSX)
-                return;
+            var group = target == BuildTarget.Android
+                ? BuildTargetGroup.Android
+                : target == BuildTarget.StandaloneWindows64
+                  || target == BuildTarget.StandaloneLinux64
+                  || target == BuildTarget.StandaloneOSX
+                    ? BuildTargetGroup.Standalone
+                    : BuildTargetGroup.Unknown;
+
+            if (group == BuildTargetGroup.Unknown) return;
 
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(AppIconPath);
             if (icon == null)
@@ -78,14 +84,14 @@ namespace DeniaMd.EditorTools
             }
 
             // Unity 要求图标数组长度与平台图标槽位数一致，否则静默忽略
-            var sizes = PlayerSettings.GetIconSizesForTargetGroup(BuildTargetGroup.Standalone, IconKind.Application);
+            var sizes = PlayerSettings.GetIconSizesForTargetGroup(group, IconKind.Application);
             var icons = new Texture2D[sizes.Length];
             for (var i = 0; i < icons.Length; i++)
                 icons[i] = icon;
 
-            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Standalone, icons, IconKind.Application);
+            PlayerSettings.SetIconsForTargetGroup(group, icons, IconKind.Application);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[Build] 应用图标已设置 {icon.width}x{icon.height}，槽位 {icons.Length}");
+            Debug.Log($"[Build] 应用图标已设置 {icon.width}x{icon.height}，槽位 {icons.Length}（{group}）");
         }
     }
 }
