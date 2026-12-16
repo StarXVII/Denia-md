@@ -14,7 +14,7 @@
                  android:label="@string/app_name"
                  android:requestLegacyExternalStorage="true">
         <activity android:name="com.unity3d.player.UnityPlayerGameActivity"
-                  android:theme="@style/UnityThemeSelector"
+                  android:theme="@style/BaseUnityGameActivityTheme"
                   android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
