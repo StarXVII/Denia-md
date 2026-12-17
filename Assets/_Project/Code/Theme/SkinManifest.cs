@@ -182,6 +182,9 @@ namespace DeniaMd.Theme
         public string sidebarRight = "";
         public string window = "";
 
+        /// <summary>正文区装饰立绘贴图名（压缩包里的文件名，不含扩展名）。</summary>
+        public string paneDeco = "";
+
         /// <summary>叠在底图上的蒙版色，用来压住画面保证文字可读。</summary>
         public string overlay = "rgba(251,240,247,0.72)";
     }

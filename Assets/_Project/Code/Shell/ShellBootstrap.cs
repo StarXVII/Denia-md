@@ -98,6 +98,7 @@ namespace DeniaMd.Shell
                 RunRenderTwice(shell);
                 RunCloseConfirm(shell);
                 RunOpenSettings(shell);
+                RunPaging(shell);
                 RunOpenZoom(shell);
                 RunNameInput(shell);
                 ApplyStartupZoom(shell);
@@ -426,6 +427,29 @@ namespace DeniaMd.Shell
             }
         }
 
+        /// <summary>调试用：<c>-denia-paging [页号]</c> 切到整页翻页并跳到指定页。</summary>
+        private static void RunPaging(AppShell shell)
+        {
+            try
+            {
+                var args = Environment.GetCommandLineArgs();
+                for (var i = 0; i < args.Length; i++)
+                {
+                    if (!args[i].StartsWith("-denia-paging", StringComparison.OrdinalIgnoreCase)) continue;
+                    var page = 0;
+                    var eq = args[i].IndexOf('=');
+                    if (eq > 0) int.TryParse(args[i].Substring(eq + 1), out page);
+                    else if (i + 1 < args.Length) int.TryParse(args[i + 1], out page);
+                    shell.DebugPaging(page);
+                    return;
+                }
+            }
+            catch
+            {
+                // 调试参数异常不影响启动
+            }
+        }
+
         /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片。</summary>
         private static void ApplyStartupMyPanel(AppShell shell)
         {
@@ -462,7 +486,7 @@ namespace DeniaMd.Shell
             }
         }
 
-        /// <summary>启动皮肤：<c>-denia-skin &lt;id&gt;</c> 优先，否则用默认皮肤。</summary>
+        /// <summary>启动皮肤：<c>-denia-skin &lt;id&gt;</c> 优先，其次设置里记住的皮肤，最后默认皮肤。</summary>
         private static string ResolveStartupSkin()
         {
             try
@@ -474,7 +498,23 @@ namespace DeniaMd.Shell
             }
             catch
             {
-                // 参数异常时退回默认皮肤
+                // 参数异常时继续读设置
+            }
+
+            try
+            {
+                if (Core.Services.HasStorage)
+                {
+                    var store = new DeniaMd.Settings.SettingsStore(Core.Services.Storage.ConfigDir);
+                    store.Load();
+                    var saved = store.Current?.appearance?.skinId;
+                    if (!string.IsNullOrEmpty(saved) && Theme.SkinLoader.Find(saved) != null)
+                        return saved;
+                }
+            }
+            catch
+            {
+                // 设置读不出来就用默认皮肤
             }
 
             return SkinLoader.DefaultSkinId;
@@ -492,8 +532,7 @@ namespace DeniaMd.Shell
                 foreach (var arg in Environment.GetCommandLineArgs())
                 {
                     if (string.IsNullOrWhiteSpace(arg)) continue;
-                    if (!arg.EndsWith(".md", StringComparison.OrdinalIgnoreCase) &&
-                        !arg.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!Document.DocumentFormats.IsSupported(arg)) continue;
                     if (!File.Exists(arg)) continue;
 
                     var full = Path.GetFullPath(arg);

@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Text;
 using DeniaMd.Settings;
@@ -140,6 +141,74 @@ namespace DeniaMd.Tests
             Assert.AreEqual("last", _store.Current.file.startup);
             Assert.AreEqual(8, _store.Current.file.recentLimit);
             Assert.AreEqual("auto", _store.Current.file.defaultEncoding);
+            Assert.IsNotNull(_store.Current.appearance);
+            Assert.AreEqual(string.Empty, _store.Current.appearance.heroFile);
+        }
+
+        [Test]
+        public void 封面图偏好往返()
+        {
+            Assert.IsFalse(_store.Load());
+            Assert.AreEqual(string.Empty, _store.Current.appearance.heroFile);
+            Assert.IsNull(_store.LoadHeroTexture());
+
+            _store.Current.appearance.heroFile = "assets/hero.png";
+            Assert.IsTrue(_store.Save());
+
+            var again = new SettingsStore(_dir);
+            Assert.IsTrue(again.Load());
+            Assert.AreEqual("assets/hero.png", again.Current.appearance.heroFile);
+            Assert.IsNull(again.LoadHeroTexture(), "文件不存在时回退皮肤，不能崩");
+        }
+
+        [Test]
+        public void 外观偏好往返()
+        {
+            Assert.IsFalse(_store.Load());
+            Assert.AreEqual(string.Empty, _store.Current.appearance.skinId);
+            Assert.AreEqual(100, _store.Current.appearance.fontSize);
+            Assert.IsFalse(_store.Current.appearance.reduceMotion);
+            Assert.AreEqual(string.Empty, _store.Current.appearance.windowBgFile);
+            Assert.AreEqual(string.Empty, _store.Current.appearance.paneDecoFile);
+
+            _store.Current.appearance.skinId = "ink-night";
+            _store.Current.appearance.fontSize = 130;
+            _store.Current.appearance.reduceMotion = true;
+            _store.Current.appearance.windowBgFile = "assets/window_bg.png";
+            _store.Current.appearance.paneDecoFile = "assets/pane_deco.png";
+            Assert.IsTrue(_store.Save());
+
+            var again = new SettingsStore(_dir);
+            Assert.IsTrue(again.Load());
+            Assert.AreEqual("ink-night", again.Current.appearance.skinId);
+            Assert.AreEqual(130, again.Current.appearance.fontSize);
+            Assert.IsTrue(again.Current.appearance.reduceMotion);
+            Assert.AreEqual("assets/window_bg.png", again.Current.appearance.windowBgFile);
+            Assert.AreEqual("assets/pane_deco.png", again.Current.appearance.paneDecoFile);
+        }
+
+        [Test]
+        public void 封面图可导入并读回()
+        {
+            // 1x1 PNG；测试程序集没引 ImageConversion，直接落字节
+            var srcPath = Path.Combine(_dir, "pick.png");
+            File.WriteAllBytes(srcPath, Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+
+            Assert.IsNull(_store.ImportHeroImage(Path.Combine(_dir, "missing.png")));
+
+            var relative = _store.ImportHeroImage(srcPath);
+            Assert.AreEqual("assets/hero.png", relative);
+            _store.Current.appearance.heroFile = relative;
+            Assert.IsTrue(_store.Save());
+
+            var again = new SettingsStore(_dir);
+            Assert.IsTrue(again.Load());
+            var tex = again.LoadHeroTexture();
+            Assert.IsNotNull(tex);
+            Assert.AreEqual(1, tex.width);
+            Assert.AreEqual(1, tex.height);
+            UnityEngine.Object.DestroyImmediate(tex);
         }
 
         [Test]

@@ -109,6 +109,8 @@ namespace DeniaMd.Shell
 
         private const float ZoomPopupSize = 300f;
         private const float ZoomRecordSize = 220f;
+        // 唱片自转速度（度/秒，顺时针）：纯观赏特效，约 30 秒一圈
+        private const float RecordAutoSpinSpeed = 12f;
         private Label _windowTitle;
         private VisualElement _progress;
         private VisualElement _ctxMenu;
@@ -126,6 +128,15 @@ namespace DeniaMd.Shell
         private int _selFocusIndex;
         private bool _selDragging;
         private bool _selValid;
+        private readonly Dictionary<Label, List<PreviewLink>> _labelLinks =
+            new Dictionary<Label, List<PreviewLink>>();
+
+        private struct PreviewLink
+        {
+            public int Start;
+            public int End;
+            public string Url;
+        }
         private readonly List<VisualElement> _menuButtons = new List<VisualElement>();
         private readonly List<(Ui.MenuEntry[] items, Ui.MenuArt art)> _menuDefs =
             new List<(Ui.MenuEntry[], Ui.MenuArt)>();
@@ -137,9 +148,8 @@ namespace DeniaMd.Shell
 
         // ---- 阅读进度提示（25% / 50% / 75%）----
         // 挂在右栏里、贴着滚动条那一条：预览区自己会裁内容，提示放不出去；
-        // 右栏在预览之后绘制，正好能贴在滚动条右沿。位置每次滚动按「里程碑内容 y − 当前滚动」算，
-        // 表现就像贴着一张立绘随正文往上走。同一时刻只显示一张（后到的那张替换前一张），
-        // 短文档里三个里程碑挤在一屏内时才不会几张叠在一起。
+        // 右栏在预览之后绘制，正好能贴在滚动条右沿。显示哪一张、滑到哪里都只由
+        // 阅读进度百分比决定（与状态栏百分比同源），与文档长度/视口高度无关。
         private readonly List<VisualElement> _milestones = new List<VisualElement>();
         private static readonly float[] MilestoneRatios = { 0.25f, 0.5f, 0.75f };
         private const float MilestoneWidth = 128f;
@@ -160,6 +170,16 @@ namespace DeniaMd.Shell
         /// <summary>超过这个字符数就提示「打字可能跟不上」——实测 2 万字符约 180ms/键，3 万起明显。</summary>
         private const int LargeDocHintThreshold = 30000;
         private VisualElement _editorPane;
+        // ---- 整页翻页 ----
+        private readonly List<float> _pageStops = new List<float>();
+        private string _pageKey;
+        private float _pageWheelAccum;
+        private float _pageLastTurnTime = -1f;
+        private IVisualElementScheduledItem _pageAnim;
+        private float _pageAnimFrom, _pageAnimTo, _pageAnimStart;
+        private const float PageAnimDuration = 0.26f;
+        private static readonly string[] PageModeKeys = { "scroll", "page" };
+
         private ScrollView _previewScroll;
         /// <summary>上一帧编辑器里的 TextField 是否持有焦点（Tab 键插空格的闸门）。</summary>
         private bool _editorHadFocus;
@@ -183,6 +203,9 @@ namespace DeniaMd.Shell
         private Settings.SettingsStore _settings;
         private Settings.AppSettings _settingsFallback;   // 无存储目录时的内存兜底
         private Texture2D _avatarTexture;
+        private Texture2D _heroTexture;          // 外观页自定义的主视觉封套底图；null 跟随皮肤
+        private Texture2D _windowBgTexture;      // 外观页自定义窗格底图；null 跟随皮肤
+        private Texture2D _paneDecoTexture;      // 外观页自定义正文区装饰图；null 跟随皮肤
         private Label _profileNameLabel;        // 侧栏
         private VisualElement _profileAvatar;   // 侧栏
         private VisualElement _panelAvatar;     // 「我的」卡片
@@ -215,6 +238,140 @@ namespace DeniaMd.Shell
         {
             _root = root ?? throw new ArgumentNullException(nameof(root));
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+            _root.RegisterCallback<ClickEvent>(OnGlobalClickSound, TrickleDown.TrickleDown);
+            _root.RegisterCallback<PointerDownEvent>(OnMiddleScrollDown, TrickleDown.TrickleDown);
+            _root.RegisterCallback<PointerMoveEvent>(OnMiddleScrollMove, TrickleDown.TrickleDown);
+            _root.RegisterCallback<PointerUpEvent>(OnMiddleScrollUp, TrickleDown.TrickleDown);
+            _root.RegisterCallback<PointerCaptureOutEvent>(_ => StopMiddleScroll());
+        }
+
+        // ---- 鼠标中键拖拽快速滚动 ----
+        private const float MiddleScrollDeadZone = 6f;        // 拖动小于这个距离不滚
+        private const float MiddleScrollGain = 14f;           // 每拖 1px 增加的速度（px/s）
+        private const float MiddleScrollMaxSpeed = 3200f;     // 速度上限（UI px/s）
+
+        private bool _midScrollActive;
+        private int _midScrollPointerId;
+        private float _midScrollStartY;
+        private float _midScrollPointerY;
+        private ScrollView _midScrollView;
+        private IVisualElementScheduledItem _midScrollTick;
+
+        private void OnMiddleScrollDown(PointerDownEvent evt)
+        {
+            if (evt.button != 2 || _midScrollActive) return;
+
+            // 指针落在哪个滚动容器里就滚哪个：优先沿祖先找 ScrollView，否则按预览/编辑区位置兜底
+            ScrollView sv = null;
+            for (var e = evt.target as VisualElement; e != null; e = e.parent)
+            {
+                if (e is ScrollView found)
+                {
+                    sv = found;
+                    break;
+                }
+            }
+
+            if (sv == null)
+            {
+                if (_previewScroll != null && _previewHost != null &&
+                    _previewHost.worldBound.Contains(evt.position))
+                    sv = _previewScroll;
+                else if (_editorScroll != null && _editorPane != null && _editorPane.parent != null &&
+                         _editorPane.worldBound.Contains(evt.position))
+                    sv = _editorScroll;
+            }
+
+            if (sv == null || MiddleScrollMax(sv) <= 0.5f) return;
+
+            _midScrollActive = true;
+            _midScrollPointerId = evt.pointerId;
+            _midScrollView = sv;
+            _midScrollStartY = evt.position.y;
+            _midScrollPointerY = evt.position.y;
+            _root.CapturePointer(evt.pointerId);
+
+            _midScrollTick?.Pause();
+            _midScrollTick = _root.schedule.Execute(MiddleScrollTick).Every(16);
+            evt.StopPropagation();
+            evt.PreventDefault();
+        }
+
+        private void OnMiddleScrollMove(PointerMoveEvent evt)
+        {
+            if (!_midScrollActive || evt.pointerId != _midScrollPointerId) return;
+            _midScrollPointerY = evt.position.y;
+        }
+
+        private void OnMiddleScrollUp(PointerUpEvent evt)
+        {
+            if (!_midScrollActive || evt.pointerId != _midScrollPointerId || evt.button != 2) return;
+            StopMiddleScroll();
+            evt.StopPropagation();
+        }
+
+        private void StopMiddleScroll()
+        {
+            if (!_midScrollActive) return;
+            _midScrollActive = false;
+            _midScrollTick?.Pause();
+            _midScrollTick = null;
+            if (_root.HasPointerCapture(_midScrollPointerId))
+                _root.ReleasePointer(_midScrollPointerId);
+            _midScrollView = null;
+        }
+
+        private void MiddleScrollTick()
+        {
+            if (!_midScrollActive || _midScrollView == null) return;
+
+            var sv = _midScrollView;
+            var max = MiddleScrollMax(sv);
+            if (max <= 0.5f) return;
+
+            // 离按下点越远滚得越快，速度封顶
+            var dy = _midScrollPointerY - _midScrollStartY;
+            var abs = Mathf.Abs(dy);
+            if (abs <= MiddleScrollDeadZone) return;
+
+            var speed = Mathf.Min((abs - MiddleScrollDeadZone) * MiddleScrollGain, MiddleScrollMaxSpeed);
+            var dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            var y = Mathf.Clamp(sv.scrollOffset.y + Mathf.Sign(dy) * speed * dt, 0f, max);
+            sv.scrollOffset = new Vector2(sv.scrollOffset.x, y);
+        }
+
+        private static float MiddleScrollMax(ScrollView sv)
+        {
+            if (sv == null) return 0f;
+            var viewH = sv.contentViewport.layout.height;
+            var contentH = sv.contentContainer.layout.height;
+            var max = contentH - viewH;
+            if (!(max > 0.5f) && !(max < -0.5f) && sv.verticalScroller != null)
+                max = sv.verticalScroller.highValue;
+            return float.IsNaN(max) ? 0f : Mathf.Max(0f, max);
+        }
+
+        /// <summary>全局「咔哒」点击音效：根层捕获阶段统一判定，按钮自身的 StopPropagation 不影响。</summary>
+        private void OnGlobalClickSound(ClickEvent evt)
+        {
+            if (IsButtonLike(evt.target as VisualElement)) UiSound.PlayClick();
+        }
+
+        private bool IsButtonLike(VisualElement element)
+        {
+            for (var e = element; e != null; e = e.parent)
+            {
+                if (e is Button) return true;
+                if (e.ClassListContains("mm-btn") || e.ClassListContains("mm-pill") ||
+                    e.ClassListContains("mm-imgbtn") || e.ClassListContains("mm-clickable") ||
+                    e.ClassListContains("mm-menu__item") || e.ClassListContains("mm-menu-art__item") ||
+                    e.ClassListContains("mm-segment__item"))
+                    return true;
+
+                // 正文区里的点击（选字等）不算按钮
+                if (ReferenceEquals(e, _content)) return false;
+            }
+            return false;
         }
 
         public string CurrentPath => _currentPath;
@@ -256,6 +413,7 @@ namespace DeniaMd.Shell
 
         public void Build()
         {
+            StopMiddleScroll();
             _root.Clear();
             _root.AddToClassList("mm-root");
             _root.style.flexDirection = FlexDirection.Column;
@@ -267,12 +425,33 @@ namespace DeniaMd.Shell
             _root.focusable = true;
             _root.tabIndex = -1;
 
+            // 设置要在建界面之前读：外观偏好（字号等）决定本次构建的初始值
+            if (Core.Services.HasStorage)
+            {
+                _settings = new Settings.SettingsStore(Core.Services.Storage.ConfigDir);
+                _settings.Load();
+                _avatarTexture = _settings.LoadAvatarTexture();
+                _heroTexture = _settings.LoadHeroTexture();
+                _windowBgTexture = _settings.LoadWindowBgTexture();
+                _paneDecoTexture = _settings.LoadPaneDecoTexture();
+                _zoom = Mathf.Clamp(SettingsRoot.appearance.fontSize, 80, 150) / 100f;
+                if (_editor != null) _editor.TabSpaces = _settings.Current.editor.tabWidth;
+
+                _draft = new Document.DraftStore(Core.Services.Storage.CacheDir);
+                _recentStore = new Document.RecentStore(Core.Services.Storage.ConfigDir);
+                _sessionStore = new Document.SessionStore(Core.Services.Storage.ConfigDir);
+                _recent.AddRange(_recentStore.Load());
+                var recentLimit = Mathf.Clamp(FilePrefs.recentLimit, 1, 50);
+                if (_recent.Count > recentLimit) _recent.RemoveRange(recentLimit, _recent.Count - recentLimit);
+            }
+
             BuildTitleBar();
             BuildToolbar();
             BuildBody();
             BuildStatusBar();
 
             SkinBinder.Bind(_root, T);
+            ApplyWindowBackgroundOverride();
             _findBar?.Bind(T.BgCover, ColorUtil.WithAlpha(T.InkDark, 0.82f),
                 ColorUtil.WithAlpha(T.InkDark, 0.18f), T.Caption, T.StrokeHair);
 
@@ -294,22 +473,6 @@ namespace DeniaMd.Shell
 
             _theme.Changed += OnThemeChanged;
             _root.schedule.Execute(() => _theme.CheckForChanges()).Every(1000);
-
-            // 自动保存草稿：放缓存目录，崩溃/强杀后下次启动能捞回来
-            if (Core.Services.HasStorage)
-            {
-                _settings = new Settings.SettingsStore(Core.Services.Storage.ConfigDir);
-                _settings.Load();
-                _avatarTexture = _settings.LoadAvatarTexture();
-                if (_editor != null) _editor.TabSpaces = _settings.Current.editor.tabWidth;
-
-                _draft = new Document.DraftStore(Core.Services.Storage.CacheDir);
-                _recentStore = new Document.RecentStore(Core.Services.Storage.ConfigDir);
-                _sessionStore = new Document.SessionStore(Core.Services.Storage.ConfigDir);
-                _recent.AddRange(_recentStore.Load());
-                var recentLimit = Mathf.Clamp(FilePrefs.recentLimit, 1, 50);
-                if (_recent.Count > recentLimit) _recent.RemoveRange(recentLimit, _recent.Count - recentLimit);
-            }
 
             _root.schedule.Execute(AutoSaveTick).Every(1000);
 
@@ -457,10 +620,115 @@ namespace DeniaMd.Shell
             row.style.alignItems = Align.Center;
             row.style.marginRight = T.SpacingM;
 
-            row.Add(WindowDot("btn_close_base", "glyph_close", "关闭", () => Application.Quit()));
-            row.Add(WindowDot("btn_minimize_base", "glyph_minimize", "最小化", WindowControls.Minimize));
-            row.Add(WindowDot("btn_maximize_base", "glyph_maximize", "最大化 / 还原", WindowControls.ToggleMaximize));
+            row.Add(WindowDot("btn_close_base", "glyph_close", "关闭", AnimateClose));
+            row.Add(WindowDot("btn_minimize_base", "glyph_minimize", "最小化", AnimateMinimize));
+            row.Add(WindowDot("btn_maximize_base", "glyph_maximize", "最大化 / 还原", AnimateMaximizeRestore));
             return row;
+        }
+
+        // ---- 窗口三键动画 ----
+        private const int WindowAnimMs = 150;
+        private bool _minimizedByButton;
+        private bool _windowClosing;
+
+        /// <summary>立刻设置根节点所有顶层子元素（界面内容）的透明度，不带动画。</summary>
+        private void SetRootChildrenOpacityInstant(float opacity)
+        {
+            for (var i = 0; i < _root.childCount; i++)
+            {
+                var child = _root[i];
+                child.style.transitionDuration = new System.Collections.Generic.List<TimeValue>
+                {
+                    new TimeValue(0, TimeUnit.Millisecond),
+                };
+                child.style.opacity = opacity;
+            }
+        }
+
+        /// <summary>
+        /// 只淡出/淡入界面内容（根节点的直接子元素），根节点自己的皮肤底图保持不透明，
+        /// 这样动画期间不会露出相机底色，也不会出现空窗口。
+        /// </summary>
+        private void FadeRootChildren(float opacity, float seconds)
+        {
+            for (var i = 0; i < _root.childCount; i++)
+            {
+                var child = _root[i];
+                child.style.transitionProperty = new System.Collections.Generic.List<StylePropertyName>
+                {
+                    new StylePropertyName("opacity"),
+                };
+                child.style.transitionDuration = new System.Collections.Generic.List<TimeValue>
+                {
+                    new TimeValue(seconds, TimeUnit.Second),
+                };
+                child.style.opacity = opacity;
+            }
+        }
+
+        private void ResetRootChildrenOpacity()
+        {
+            for (var i = 0; i < _root.childCount; i++)
+            {
+                var child = _root[i];
+                child.style.transitionDuration = new System.Collections.Generic.List<TimeValue>
+                {
+                    new TimeValue(0, TimeUnit.Millisecond),
+                };
+                child.style.opacity = 1f;
+            }
+        }
+
+        /// <summary>最大化/还原：切换后内容轻微淡入。</summary>
+        private void AnimateMaximizeRestore()
+        {
+            WindowControls.ToggleMaximize();
+            if (ReduceMotion) return;
+
+            SetRootChildrenOpacityInstant(0.78f);
+            _root.schedule.Execute(() => FadeRootChildren(1f, 0.16f)).ExecuteLater(16);
+            _root.schedule.Execute(ResetRootChildrenOpacity).ExecuteLater(260);
+        }
+
+        /// <summary>最小化：内容先淡出到窗口底图，再收进任务栏；还原聚焦时淡入。</summary>
+        private void AnimateMinimize()
+        {
+            if (ReduceMotion)
+            {
+                WindowControls.Minimize();
+                return;
+            }
+
+            _minimizedByButton = true;
+            FadeRootChildren(0f, WindowAnimMs / 1000f);
+
+            _root.schedule.Execute(() =>
+            {
+                WindowControls.Minimize();
+                // 隐藏期间复位，等还原时从这里重新淡入
+                _root.schedule.Execute(ResetRootChildrenOpacity).ExecuteLater(40);
+            }).ExecuteLater(WindowAnimMs + 10);
+        }
+
+        /// <summary>关闭：内容淡出后立刻隐藏窗口并退出，窗口不会以空白框的形式继续停留。</summary>
+        private void AnimateClose()
+        {
+            if (_windowClosing) return;
+            _windowClosing = true;
+
+            if (ReduceMotion)
+            {
+                WindowControls.Hide();
+                Quit();
+                return;
+            }
+
+            FadeRootChildren(0f, 110 / 1000f);
+            _root.schedule.Execute(() =>
+            {
+                WindowControls.Hide();
+                Quit();
+            }).ExecuteLater(118);
         }
 
         /// <summary>
@@ -480,6 +748,14 @@ namespace DeniaMd.Shell
 
             var dot = Ui.ImageButton("UI/window/" + basePath, null, size, size, 0f, tip, onClick);
             dot.style.marginRight = 7;
+            dot.style.transitionProperty = new System.Collections.Generic.List<StylePropertyName>
+            {
+                new StylePropertyName("scale"),
+            };
+            dot.style.transitionDuration = new System.Collections.Generic.List<TimeValue>
+            {
+                new TimeValue(120, TimeUnit.Millisecond),
+            };
 
             var glyph = new VisualElement { pickingMode = PickingMode.Ignore };
             glyph.style.position = Position.Absolute;
@@ -491,8 +767,24 @@ namespace DeniaMd.Shell
             glyph.style.display = ShowDotGlyph ? DisplayStyle.Flex : DisplayStyle.None;
             dot.Add(glyph);
 
-            dot.RegisterCallback<PointerEnterEvent>(_ => glyph.style.display = DisplayStyle.Flex);
-            dot.RegisterCallback<PointerLeaveEvent>(_ => glyph.style.display = DisplayStyle.None);
+            dot.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                glyph.style.display = DisplayStyle.Flex;
+                if (!ReduceMotion) dot.style.scale = new Scale(new Vector3(1.1f, 1.1f, 1f));
+            });
+            dot.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                glyph.style.display = DisplayStyle.None;
+                dot.style.scale = new Scale(Vector3.one);
+            });
+            dot.RegisterCallback<PointerDownEvent>(_ =>
+            {
+                if (!ReduceMotion) dot.style.scale = new Scale(new Vector3(0.82f, 0.82f, 1f));
+            });
+            dot.RegisterCallback<PointerUpEvent>(_ =>
+            {
+                if (!ReduceMotion) dot.style.scale = new Scale(new Vector3(1.1f, 1.1f, 1f));
+            });
 
             return dot;
         }
@@ -628,6 +920,58 @@ namespace DeniaMd.Shell
             EditProfileText(false);
         }
 
+        /// <summary>调试用：切到整页翻页，打印页首并跳到第 N 页。</summary>
+        public void DebugPaging(int page)
+        {
+            EditorPrefs.pageMode = "page";
+            _pageKey = null;
+
+            _root.schedule.Execute(() =>
+            {
+                var stops = EnsurePageStops();
+                var viewH = _previewScroll != null ? _previewScroll.contentViewport.layout.height : 0f;
+
+                var sb = new System.Text.StringBuilder();
+                for (var i = 0; i < stops.Count; i++)
+                {
+                    if (i > 0) sb.Append(", ");
+                    sb.Append(stops[i].ToString("F0"));
+                }
+                SecureLog.Info($"[Paging] 页数={stops.Count} 页首=[{sb}] 视口高={viewH:F0}");
+
+                // 留白要等下一帧才进布局，所以隔一帧再校验「有没有块被页界切开」
+                _root.schedule.Execute(() =>
+                {
+                    var blocks = CollectBlocks();
+                    var cut = 0;
+                    for (var i = 1; i < stops.Count; i++)
+                    {
+                        var stop = stops[i];
+                        for (var b = 0; b < blocks.Count; b++)
+                        {
+                            if (blocks[b].top < stop - 1f && blocks[b].bottom > stop + 1f)
+                            {
+                                SecureLog.Warn($"[Paging] 块[{b}] 被页界 {stop:F0} 切开（{blocks[b].top:F0}~{blocks[b].bottom:F0}）");
+                                cut++;
+                                break;
+                            }
+                        }
+                    }
+                    var gapSum = 0f;
+                    for (var g = 0; g < _gapAfter.Count; g++) gapSum += _gapAfter[g];
+                    SecureLog.Info($"[Paging] 跨页块={cut}（0 表示没有块被切开） 内容高={_content.layout.height:F0} 留白={_gapEls.Count}个/{gapSum:F0}px");
+
+                    // 动画有冷却，连翻多页会被挡；这里直接定位到目标页
+                    if (page > 0 && page < stops.Count && _previewScroll != null)
+                    {
+                        var max = Mathf.Max(0f, _content.layout.height - viewH);
+                        _previewScroll.scrollOffset = new Vector2(0f, Mathf.Min(stops[page], max));
+                    }
+                    SecureLog.Info($"[Paging] 定位第 {page} 页 → offset={(_previewScroll != null ? _previewScroll.scrollOffset.y : -1f):F0}");
+                }).ExecuteLater(80);
+            }).ExecuteLater(900);
+        }
+
         /// <summary>调试用：<c>-denia-my-panel</c> 启动即展开「我的」卡片，供截图回归。</summary>
         public void DebugOpenMyPanel() => ToggleMyPanel();
 
@@ -707,15 +1051,14 @@ namespace DeniaMd.Shell
             panel.Add(BuildSettingsHeader());
             panel.Add(BuildSettingsTabBar());
 
-            // 内容区可滚动；原生滚动条藏掉，用自绘覆盖层（素材取色 + 代码胶囊）。
-            // 覆盖层挂在 bodyWrap 上而不是 ScrollView 上：ScrollView 根自带裁剪，
-            // 绝对定位子元素会被一起裁掉（编辑器的滚动条就是这么做的）。
+            // 内容区可滚动；原生滚动条藏掉，不画任何滚动条（与右侧边栏一致）
             var bodyWrap = new VisualElement { name = "mm-settings-body" };
             bodyWrap.style.flexGrow = 1;
             bodyWrap.style.minHeight = 0;
             panel.Add(bodyWrap);
 
             var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("mm-scroll");
             scroll.style.flexGrow = 1;
             scroll.style.minHeight = 0;
             scroll.style.marginTop = 8;
@@ -723,9 +1066,10 @@ namespace DeniaMd.Shell
             scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
 
             _settingsBody = scroll.contentContainer;
-            _settingsBody.style.paddingRight = 8;
+            // 底部留白垫高到角色头顶以上（角色顶 = 22+77，内容区底 = 30+34+8），
+            // 滚到底时最后一张卡片不会压在角色上
+            _settingsBody.style.paddingBottom = 30;
             bodyWrap.Add(scroll);
-            BuildSettingsScrollOverlay(bodyWrap, scroll);
 
             var footer = Ui.Row();
             footer.style.flexShrink = 0;
@@ -737,6 +1081,11 @@ namespace DeniaMd.Shell
             cancel.style.marginLeft = 10;
             footer.Add(cancel);
             panel.Add(footer);
+
+            // 角色与星芒压在滚动内容之上：全屏时内容区变矮需要滚动，
+            // 内容从角色背后滑过而不是把角色盖掉一半
+            chibi.BringToFront();
+            footSpark.BringToFront();
 
             layer.Add(panel);
             _root.Add(layer);
@@ -750,6 +1099,9 @@ namespace DeniaMd.Shell
         {
             var header = Ui.Row();
             header.style.flexShrink = 0;
+            // 齿轮/标题与关闭按钮离圆角边框太近，往里收一点
+            header.style.paddingLeft = 16;
+            header.style.paddingRight = 16;
 
             header.Add(IconArt(SettingsArt + "icon_settings", 27));
 
@@ -797,6 +1149,7 @@ namespace DeniaMd.Shell
             circle.Add(IconArt(SettingsArt + "icon_close", 15));
 
             circle.RegisterCallback<ClickEvent>(_ => CloseSettings());
+            circle.AddToClassList("mm-clickable");
             circle.RegisterCallback<PointerEnterEvent>(_ => circle.style.opacity = 0.82f);
             circle.RegisterCallback<PointerLeaveEvent>(_ => circle.style.opacity = 1f);
             return circle;
@@ -836,6 +1189,7 @@ namespace DeniaMd.Shell
                 tab.style.paddingLeft = 10;
                 tab.style.paddingRight = 10;
                 tab.style.marginRight = 10;
+                tab.AddToClassList("mm-clickable");
                 tab.RegisterCallback<ClickEvent>(_ => SelectSettingsTab(index));
                 tab.RegisterCallback<PointerEnterEvent>(_ =>
                 {
@@ -858,6 +1212,7 @@ namespace DeniaMd.Shell
                 var label = Ui.Text(SettingsTabNames[i]);
                 label.style.fontSize = 14;
                 label.style.marginLeft = 6;
+                CenterControlText(label, 14);
                 tab.Add(label);
 
                 var spark = IconArt(SettingsArt + "deco_sparkles_pink", 12);
@@ -882,68 +1237,6 @@ namespace DeniaMd.Shell
             bar.Add(sep);
 
             return bar;
-        }
-
-        private void BuildSettingsScrollOverlay(VisualElement host, ScrollView scroll)
-        {
-            var (overlay, track, thumb) = CreateScrollbarVisual(host);
-
-            void UpdateBar()
-            {
-                var viewH = scroll.contentViewport.layout.height;
-                var trackH = host.layout.height;
-                var contentH = _settingsBody?.layout.height ?? 0f;
-                if (!(viewH > 0f) || !(trackH > 0f) || float.IsNaN(contentH)) return;
-
-                var overflow = contentH > viewH + 1f;
-                overlay.style.display = overflow ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!overflow) return;
-
-                var thumbH = Mathf.Clamp(trackH * viewH / contentH, 30f, trackH);
-                var range = Mathf.Max(0f, trackH - thumbH);
-                var maxScroll = Mathf.Max(1f, contentH - viewH);
-                var ratio = Mathf.Clamp01(scroll.scrollOffset.y / maxScroll);
-
-                thumb.style.height = thumbH;
-                thumb.style.top = ratio * range;
-            }
-
-            var dragging = false;
-            var dragStartY = 0f;
-            var dragStartTop = 0f;
-
-            thumb.RegisterCallback<PointerDownEvent>(e =>
-            {
-                dragging = true;
-                dragStartY = e.position.y;
-                dragStartTop = thumb.layout.y;
-                thumb.CapturePointer(e.pointerId);
-                e.StopPropagation();
-            });
-            thumb.RegisterCallback<PointerMoveEvent>(e =>
-            {
-                if (!dragging || !thumb.HasPointerCapture(e.pointerId)) return;
-
-                var trackH = host.layout.height;
-                var range = trackH - thumb.layout.height;
-                if (range <= 0) return;
-
-                var top = Mathf.Clamp(dragStartTop + (e.position.y - dragStartY), 0, range);
-                var viewH = scroll.contentViewport.layout.height;
-                var contentH = _settingsBody?.layout.height ?? 0f;
-                var max = Mathf.Max(0f, contentH - viewH);
-                scroll.scrollOffset = new Vector2(scroll.scrollOffset.x, max * (top / range));
-            });
-            thumb.RegisterCallback<PointerUpEvent>(e =>
-            {
-                dragging = false;
-                thumb.ReleasePointer(e.pointerId);
-            });
-
-            scroll.verticalScroller.valueChanged += _ => UpdateBar();
-            scroll.RegisterCallback<GeometryChangedEvent>(_ => UpdateBar());
-            _settingsBody.RegisterCallback<GeometryChangedEvent>(_ => UpdateBar());
-            host.schedule.Execute(UpdateBar).Every(60);
         }
 
         private void SelectSettingsTab(int index)
@@ -1011,15 +1304,52 @@ namespace DeniaMd.Shell
 
         private void BuildAppearancePage()
         {
-            SettingsRow("皮肤", $"当前：{T.Meta?.name ?? "默认"}",
-                ChipPink("切换", () => Notify("「皮肤」还没接入"), leadingIcon: "icon_swap"), "icon_palette");
-            SettingsRow("背景图", "替换窗格底图，可调不透明度与蒙版",
-                ChipCream("跟随皮肤", () => Notify("「背景图」还没接入")), "icon_image");
+            var appearance = SettingsRoot.appearance;
+
+            SettingsRow("皮肤", $"当前：{T.Meta?.name ?? "默认"}；把皮肤压缩包（.zip）拖入窗口即可更换",
+                ChipPink("切换", CycleSkin, leadingIcon: "icon_swap"), "icon_palette");
+
+            SettingsRow("背景图", $"替换窗格底图，当前：{CustomStateLabel(appearance.windowBgFile)}",
+                CustomImageChips(appearance.windowBgFile, PickWindowBg, ResetWindowBg), "icon_image");
+
             SettingsRow("正文区装饰图", "替换右侧立绘，随阅读进度上下平移",
-                ChipCream("跟随皮肤", () => Notify("「正文区装饰图」还没接入")), "deco_sparkles_dark");
+                CustomImageChips(appearance.paneDecoFile, PickPaneDeco, ResetPaneDeco), "deco_sparkles_dark");
+
+            SettingsRow("封面图", $"文档顶部主视觉底图，当前：{CustomStateLabel(appearance.heroFile)}",
+                CustomImageChips(appearance.heroFile, PickHero, ResetHero), "icon_image");
+
             SettingsRow("正文字号", "80% – 150%", BuildFontSizeChip(), "icon_typography_aa");
+
+            var motionOn = appearance.reduceMotion;
             SettingsRow("减少动效", "关掉切换与滚动的过渡动画",
-                ChipGray("关", () => Notify("「减少动效」还没接入")), "icon_lightning");
+                motionOn ? ChipPink("开", ToggleReduceMotion) : ChipGray("关", ToggleReduceMotion), "icon_lightning");
+        }
+
+        private static string CustomStateLabel(string file) =>
+            string.IsNullOrEmpty(file) ? "跟随皮肤" : "自定义";
+
+        /// <summary>自定义图片行的右侧胶囊：自定义时多一个「恢复默认」。</summary>
+        private VisualElement CustomImageChips(string file, Action pick, Action reset)
+        {
+            var row = Ui.Row();
+            row.style.alignItems = Align.Center;
+            if (!string.IsNullOrEmpty(file))
+            {
+                var r = ChipCream("恢复默认", reset);
+                r.style.marginRight = 8;
+                row.Add(r);
+            }
+            row.Add(ChipPink("更换", pick, leadingIcon: "icon_camera"));
+            return row;
+        }
+
+        private void ToggleReduceMotion()
+        {
+            var prefs = SettingsRoot.appearance;
+            prefs.reduceMotion = !prefs.reduceMotion;
+            _settings?.Save();
+            SelectSettingsTab(_settingsTab);
+            Notify(prefs.reduceMotion ? "已开启减少动效" : "已关闭减少动效");
         }
 
         private void BuildEditorPage()
@@ -1028,6 +1358,7 @@ namespace DeniaMd.Shell
             SettingsRow("自动保存草稿间隔", "编辑停顿多久后写草稿", BuildAutoSaveChip(), "icon_timer");
             SettingsRow("默认打开模式", "打开文档时进入阅读 / 编辑 / 分栏", BuildDefaultModeChip(), "icon_book");
             SettingsRow("Tab 宽度", "制表符按几个空格显示", BuildTabWidthChip(), "icon_indent");
+            SettingsRow("翻页方式", "滚轮是自由滚动，还是整页往下翻", BuildPageModeChip(), "icon_swap");
         }
 
         // ---------- 编辑器偏好（读写 settings.json 的 editor 节） ----------
@@ -1043,6 +1374,7 @@ namespace DeniaMd.Shell
 
         private Settings.EditorSettings EditorPrefs => SettingsRoot.editor;
         private Settings.FileSettings FilePrefs => SettingsRoot.file;
+        private bool ReduceMotion => SettingsRoot.appearance.reduceMotion;
 
         private static readonly string[] DefaultModeKeys = { "read", "edit", "split" };
         private static readonly string[] DefaultModeNames = { "阅读", "编辑", "分栏" };
@@ -1145,6 +1477,327 @@ namespace DeniaMd.Shell
             return chip;
         }
 
+        private VisualElement BuildPageModeChip()
+        {
+            var prefs = EditorPrefs;
+            Label valueLabel = null;
+
+            void Cycle()
+            {
+                var index = Array.IndexOf(PageModeKeys, prefs.pageMode);
+                var next = PageModeKeys[(index + 1) % PageModeKeys.Length];
+                prefs.pageMode = next;
+                _settings?.Save();
+                if (valueLabel != null) valueLabel.text = PageModeName(next);
+
+                _pageKey = null;   // 让分页缓存失效
+                _pageAnim?.Pause();
+                ApplyPageImageCap();
+                if (next == "page") SnapToNearestPage();
+                else ClearPageGaps();
+            }
+
+            var chip = ChipPink(PageModeName(prefs.pageMode), Cycle);
+            valueLabel = chip.Q<Label>();
+            chip.tooltip = "点击切换";
+            return chip;
+        }
+
+        private static string PageModeName(string key) => key == "page" ? "整页翻页" : "滚动";
+
+        private bool PageTurnEnabled => EditorPrefs.pageMode == "page";
+
+        private bool _pageCapBusy;
+
+        private const string PageGapName = "mm-page-gap";
+        private readonly List<float> _gapAfter = new List<float>();
+        private readonly List<VisualElement> _gapEls = new List<VisualElement>();
+        private readonly List<VisualElement> _blockEls = new List<VisualElement>();
+
+        /// <summary>
+        /// 整页翻页时把图片最大高度压到「一页装得下」，
+        /// 否则竖图会比视口还高，翻页时必然被切成两半。
+        /// </summary>
+        private void ApplyPageImageCap()
+        {
+            if (_pageCapBusy || _previewScroll == null) return;
+
+            var viewH = _previewScroll.contentViewport.layout.height;
+            if (viewH <= 1f) return;
+
+            var cap = PageTurnEnabled ? Mathf.Clamp(viewH - 120f, 180f, 520f) : 520f;
+            if (Mathf.Abs(MarkdownRenderer.MaxImageHeight - cap) < 2f) return;
+
+            MarkdownRenderer.MaxImageHeight = cap;
+            _pageKey = null;
+
+            if (_mode == AppMode.Edit || string.IsNullOrEmpty(_currentPath)) return;
+
+            _pageCapBusy = true;
+            try { RenderDocument(keepScroll: true); }
+            finally { _pageCapBusy = false; }
+        }
+
+        /// <summary>去掉页尾留白（退出整页模式时用）。</summary>
+        private void ClearPageGaps()
+        {
+            for (var i = 0; i < _gapEls.Count; i++)
+                if (_gapEls[i] != null) _gapEls[i].RemoveFromHierarchy();
+
+            _gapEls.Clear();
+            _gapAfter.Clear();
+            _pageKey = null;
+            _pageStops.Clear();
+            _pageStops.Add(0f);
+        }
+
+        /// <summary>
+        /// 计算「页首」位置：按块边界切页，绝不把一段文字切成两半。
+        /// <para>
+        /// 一页放不下下一个块时，整块挪到下一页开头，并在上一页末尾补一段留白
+        /// （否则下一页的内容会从页底露出来，看起来像被切了一半）。
+        /// 补白之后每页正好一个视口高。
+        /// </para>
+        /// <para>
+        /// 只有单个块比整页还高时才被迫按视口高度继续切，否则会翻不动。
+        /// </para>
+        /// </summary>
+        private List<float> EnsurePageStops()
+        {
+            var stops = _pageStops;
+            if (_previewScroll == null || _content == null) return stops;
+
+            var viewH = _previewScroll.contentViewport.layout.height;
+            if (viewH <= 1f) return stops;
+
+            // 位置里含旧留白：先量，再折算成无留白坐标
+            var measured = CollectBlocks();
+            if (measured.Count == 0) return stops;
+
+            var naturalSum = 0f;
+            for (var i = 0; i < measured.Count; i++) naturalSum += measured[i].bottom - measured[i].top;
+
+            var key = $"{viewH:F1}|{measured.Count}|{naturalSum:F1}";
+            if (key == _pageKey) return stops;
+            _pageKey = key;
+
+            var oldGapSum = 0f;
+            for (var i = 0; i < _gapAfter.Count; i++) oldGapSum += _gapAfter[i];
+
+            // 折算成没有留白时的坐标
+            var gapFree = new List<(float top, float bottom)>(measured.Count);
+            var shift = 0f;
+            for (var i = 0; i < measured.Count; i++)
+            {
+                gapFree.Add((measured[i].top - shift, measured[i].bottom - shift));
+                if (i < _gapAfter.Count) shift += _gapAfter[i];
+            }
+
+            var gaps = new float[measured.Count];
+            stops.Clear();
+            stops.Add(0f);
+
+            var pageStart = 0f;
+            var runningGap = 0f;
+
+            for (var i = 0; i < gapFree.Count; i++)
+            {
+                var top = gapFree[i].top + runningGap;
+                var bottom = gapFree[i].bottom + runningGap;
+
+                if (bottom <= pageStart + viewH + 0.5f) continue;
+
+                // 这一块放不进当前页：整块挪到下一页，并把上一页垫满
+                if (top > pageStart + 1f)
+                {
+                    var gap = pageStart + viewH - top;
+                    if (gap > 0.5f && i > 0)
+                    {
+                        gaps[i - 1] = gap;
+                        runningGap += gap;
+                        top += gap;
+                        bottom += gap;
+                    }
+
+                    pageStart += viewH;
+                    stops.Add(pageStart);
+                }
+
+                // 单块比一页还高：按视口高度补几个页首，不然这一块永远翻不过去
+                while (pageStart + viewH < bottom - 1f)
+                {
+                    pageStart += viewH;
+                    stops.Add(pageStart);
+                }
+            }
+
+            // 最后一页如果内容不满一屏，滚动到它的页首会被 maxScroll 挡住 → 页首被切。
+            // 在文末补一段留白，把内容撑到「最后一页页首 + 一屏」，这样每页都能对齐页首。
+            var lastIndex = gapFree.Count - 1;
+            var contentEnd = gapFree[lastIndex].bottom + runningGap;
+            var trailing = pageStart + viewH - contentEnd;
+            if (trailing > 0.5f) gaps[lastIndex] += trailing;
+
+            ApplyPageGaps(gaps);
+            return stops;
+        }
+
+        private void ApplyPageGaps(float[] gaps)
+        {
+            for (var i = 0; i < _gapEls.Count; i++)
+                if (_gapEls[i] != null) _gapEls[i].RemoveFromHierarchy();
+            _gapEls.Clear();
+
+            _gapAfter.Clear();
+            for (var i = 0; i < gaps.Length; i++) _gapAfter.Add(gaps[i]);
+
+            for (var i = 0; i < gaps.Length && i < _blockEls.Count; i++)
+            {
+                var h = gaps[i];
+                if (h <= 0.5f) continue;
+
+                var el = _blockEls[i];
+                var parent = el?.parent;
+                if (parent == null) continue;
+
+                var gap = new VisualElement { name = PageGapName, pickingMode = PickingMode.Ignore };
+                gap.style.height = h;
+                gap.style.flexShrink = 0;
+                parent.Insert(parent.IndexOf(el) + 1, gap);
+                _gapEls.Add(gap);
+            }
+        }
+
+        /// <summary>把正文里的块逐个换算成内容区坐标的上下边界（跳过页尾留白）。</summary>
+        private List<(float top, float bottom)> CollectBlocks()
+        {
+            var list = new List<(float, float)>();
+            _blockEls.Clear();
+            if (_content == null) return list;
+
+            void AddBlock(VisualElement e)
+            {
+                if (e == null || e.name == PageGapName) return;
+                if (e.resolvedStyle.display == DisplayStyle.None) return;
+                if (e.resolvedStyle.position == Position.Absolute) return;   // 选区层等覆盖物不算正文块
+                var h = e.resolvedStyle.height;
+                if (float.IsNaN(h) || h <= 0.5f) return;
+
+                var r = _content.WorldToLocal(e.worldBound);
+                list.Add((r.yMin, r.yMax));
+                _blockEls.Add(e);
+            }
+
+            foreach (var child in _content.Children())
+            {
+                if (child == _rendered?.Root)
+                {
+                    foreach (var block in child.Children()) AddBlock(block);
+                }
+                else
+                {
+                    AddBlock(child);
+                }
+            }
+
+            return list;
+        }
+
+        private void SnapToNearestPage()
+        {
+            var stops = EnsurePageStops();
+            if (stops.Count <= 1 || _previewScroll == null) return;
+
+            var y = _previewScroll.scrollOffset.y;
+            var best = 0f;
+            var bestDist = float.MaxValue;
+            foreach (var s in stops)
+            {
+                var d = Mathf.Abs(s - y);
+                if (d < bestDist) { bestDist = d; best = s; }
+            }
+
+            AnimateScrollTo(best);
+        }
+
+        /// <summary>滚轮翻页：一次一格，动画期间忽略连击。</summary>
+        private void OnPreviewWheel(WheelEvent evt)
+        {
+            if (!PageTurnEnabled || _mode == AppMode.Edit) return;
+            if (_previewHost == null || !_previewHost.worldBound.Contains(evt.mousePosition)) return;
+
+            evt.StopPropagation();   // 吃掉滚轮，不让 ScrollView 自由滚
+
+            var dy = evt.delta.y;
+            if (Mathf.Abs(dy) < 0.001f) return;
+
+            _pageWheelAccum += dy;
+            if (Mathf.Abs(_pageWheelAccum) < 0.5f) return;
+
+            var now = Time.unscaledTime;
+            if (_pageAnim != null && now - _pageAnimStart < PageAnimDuration) return;
+
+            var dir = _pageWheelAccum > 0f ? 1 : -1;
+            _pageWheelAccum = 0f;
+            TurnPage(dir);
+        }
+
+        private void TurnPage(int dir)
+        {
+            var stops = EnsurePageStops();
+            if (stops.Count <= 1 || _previewScroll == null) return;
+
+            var viewH = _previewScroll.contentViewport.layout.height;
+            var max = Mathf.Max(0f, _content.layout.height - viewH);
+            var y = _previewScroll.scrollOffset.y;
+
+            if (dir > 0 && y >= max - 1f) return;
+            if (dir < 0 && y <= 1f) return;
+
+            // 当前页：最后一个不大于当前偏移的页首
+            var index = 0;
+            for (var i = 0; i < stops.Count; i++)
+            {
+                if (stops[i] <= y + 2f) index = i;
+            }
+
+            var next = Mathf.Clamp(index + dir, 0, stops.Count - 1);
+            var target = Mathf.Min(stops[next], max);
+            if (Mathf.Abs(target - y) < 1f) return;
+
+            AnimateScrollTo(target);
+        }
+
+        /// <summary>翻页动画：缓出三次，比直接跳自然。</summary>
+        private void AnimateScrollTo(float target)
+        {
+            if (_previewScroll == null) return;
+
+            _pageAnim?.Pause();
+
+            var from = _previewScroll.scrollOffset.y;
+            if (ReduceMotion || Mathf.Abs(target - from) < 0.5f)
+            {
+                _previewScroll.scrollOffset = new Vector2(0f, target);
+                return;
+            }
+
+            _pageAnimFrom = from;
+            _pageAnimTo = target;
+            _pageAnimStart = Time.unscaledTime;
+
+            _pageAnim = _previewScroll.schedule.Execute(() =>
+            {
+                if (_previewScroll == null) return;
+
+                var t = Mathf.Clamp01((Time.unscaledTime - _pageAnimStart) / PageAnimDuration);
+                var eased = 1f - Mathf.Pow(1f - t, 3f);
+                _previewScroll.scrollOffset = new Vector2(0f, Mathf.Lerp(_pageAnimFrom, _pageAnimTo, eased));
+
+                if (t >= 1f) _pageAnim?.Pause();
+            }).Every(16);
+        }
+
         private VisualElement BuildTabWidthChip()
         {
             var prefs = EditorPrefs;
@@ -1232,7 +1885,7 @@ namespace DeniaMd.Shell
 
                 if (prefs.startup == "file")
                 {
-                    var path = FilePickerFactory.Current.PickOpenFile("启动时打开的文档", "md");
+                    var path = FilePickerFactory.Current.PickOpenFile("启动时打开的文档", "*.md;*.markdown;*.txt;*.epub");
                     if (!string.IsNullOrEmpty(path)) prefs.startupFile = path;
                     else prefs.startup = "last";   // 取消选择就回到「上次文档」
                 }
@@ -1449,6 +2102,7 @@ namespace DeniaMd.Shell
 
         private static void MakeClickable(VisualElement chip, Action onClick)
         {
+            chip.AddToClassList("mm-clickable");
             chip.RegisterCallback<ClickEvent>(evt =>
             {
                 evt.StopPropagation();
@@ -1464,8 +2118,21 @@ namespace DeniaMd.Shell
             var label = Ui.Text(text);
             label.style.fontSize = fontSize;
             label.style.color = color;
+            CenterControlText(label, fontSize);
             chip.Add(label);
             return label;
+        }
+
+        /// <summary>
+        /// Unity 默认 Label 带不对称的上下外边距（约 4.2 / 1.7），在居中的行容器里会把文字整体往下推；
+        /// 另外 Noto Sans SC 字形在行盒里略偏下。这里清掉上下外边距并做一点点光学补偿，让单行按钮文字真正居中。
+        /// </summary>
+        private static void CenterControlText(Label label, float fontSize)
+        {
+            label.style.marginTop = 0;
+            label.style.marginBottom = 0;
+            label.style.unityTextAlign = TextAnchor.MiddleCenter;
+            label.style.top = -fontSize * 0.085f;
         }
 
         private static void AddChipIcon(VisualElement chip, string icon, float size, bool leading, float gap = 5f)
@@ -1542,6 +2209,130 @@ namespace DeniaMd.Shell
             ApplyProfile();
             SelectSettingsTab(_settingsTab);
             Notify("头像已更新");
+        }
+
+        /// <summary>选封面图：弹图片对话框 → 复制进配置目录 → 落盘 → 重渲染预览。</summary>
+        private void PickHero()
+        {
+            if (_settings == null)
+            {
+                Notify("设置还没就绪");
+                return;
+            }
+
+            var path = FilePickerFactory.Current.PickOpenFile("选择封面图", "*.png;*.jpg;*.jpeg;*.webp;*.bmp");
+            if (string.IsNullOrEmpty(path)) return;
+
+            var relative = _settings.ImportHeroImage(path);
+            if (string.IsNullOrEmpty(relative))
+            {
+                Notify("这个文件不是可用的图片");
+                return;
+            }
+
+            _settings.Current.appearance.heroFile = relative;
+            _settings.Save();
+
+            _heroTexture = _settings.LoadHeroTexture();
+            if (Active != null) RenderDocument(true);
+            SelectSettingsTab(_settingsTab);
+            Notify("封面图已更新");
+        }
+
+        /// <summary>封面图恢复跟随皮肤。</summary>
+        private void ResetHero()
+        {
+            if (_settings == null) return;
+
+            _settings.Current.appearance.heroFile = "";
+            _settings.Save();
+
+            _heroTexture = null;
+            if (Active != null) RenderDocument(true);
+            SelectSettingsTab(_settingsTab);
+            Notify("封面图已恢复跟随皮肤");
+        }
+
+        /// <summary>选窗格底图：复制进配置目录 → 落盘 → 立即覆盖根节点底图。</summary>
+        private void PickWindowBg()
+        {
+            if (_settings == null)
+            {
+                Notify("设置还没就绪");
+                return;
+            }
+
+            var path = FilePickerFactory.Current.PickOpenFile("选择背景图", "*.png;*.jpg;*.jpeg;*.webp;*.bmp");
+            if (string.IsNullOrEmpty(path)) return;
+
+            var relative = _settings.ImportWindowBgImage(path);
+            if (string.IsNullOrEmpty(relative))
+            {
+                Notify("这个文件不是可用的图片");
+                return;
+            }
+
+            _settings.Current.appearance.windowBgFile = relative;
+            _settings.Save();
+
+            _windowBgTexture = _settings.LoadWindowBgTexture();
+            ApplyWindowBackgroundOverride();
+            SelectSettingsTab(_settingsTab);
+            Notify("背景图已更新");
+        }
+
+        private void ResetWindowBg()
+        {
+            if (_settings == null) return;
+
+            _settings.Current.appearance.windowBgFile = "";
+            _settings.Save();
+
+            _windowBgTexture = null;
+            ApplyWindowBackgroundOverride();
+            SelectSettingsTab(_settingsTab);
+            Notify("背景图已恢复跟随皮肤");
+        }
+
+        /// <summary>选正文区装饰图：复制进配置目录 → 落盘 → 立即替换装饰立绘。</summary>
+        private void PickPaneDeco()
+        {
+            if (_settings == null)
+            {
+                Notify("设置还没就绪");
+                return;
+            }
+
+            var path = FilePickerFactory.Current.PickOpenFile("选择装饰图", "*.png;*.jpg;*.jpeg;*.webp;*.bmp");
+            if (string.IsNullOrEmpty(path)) return;
+
+            var relative = _settings.ImportPaneDecoImage(path);
+            if (string.IsNullOrEmpty(relative))
+            {
+                Notify("这个文件不是可用的图片");
+                return;
+            }
+
+            _settings.Current.appearance.paneDecoFile = relative;
+            _settings.Save();
+
+            _paneDecoTexture = _settings.LoadPaneDecoTexture();
+            ApplyPaneDecoTexture();
+            SelectSettingsTab(_settingsTab);
+            Notify("正文区装饰图已更新");
+        }
+
+        private void ResetPaneDeco()
+        {
+            if (_settings == null) return;
+
+            _settings.Current.appearance.paneDecoFile = "";
+            _settings.Save();
+
+            _paneDecoTexture = null;
+            ApplyPaneDecoTexture();
+            SelectSettingsTab(_settingsTab);
+            Notify("正文区装饰图已恢复跟随皮肤");
         }
 
         /// <summary>改用户名 / 签名：弹输入框，确认后落盘并刷新。</summary>
@@ -1723,13 +2514,25 @@ namespace DeniaMd.Shell
 
         private VisualElement BuildFontSizeChip()
         {
-            var chip = ChipShell("chip_cream", 28, 15, 15, 11);
-            chip.Add(IconArt(SettingsArt + "icon_minus", 11));
-            var value = ChipText(chip, "100%", 11.5f, T.InkDark);
-            value.style.marginLeft = 8;
-            value.style.marginRight = 8;
-            chip.Add(IconArt(SettingsArt + "icon_plus", 12));
-            MakeClickable(chip, () => Notify("「正文字号」还没接入"));
+            var prefs = SettingsRoot.appearance;
+            VisualElement chip = null;
+
+            void Apply(int next)
+            {
+                next = Mathf.Clamp(Mathf.RoundToInt(next / 10f) * 10, 80, 150);
+                prefs.fontSize = next;
+                _zoom = next / 100f;
+                _settings?.Save();
+                UpdateZoomWidgets();
+                if (Active != null) RenderDocument(true);
+
+                var label = chip?.Q<Label>();
+                if (label != null) label.text = next + "%";
+            }
+
+            chip = BuildStepperChip(Mathf.Clamp(prefs.fontSize, 80, 150) + "%",
+                () => Apply(prefs.fontSize - 10),
+                () => Apply(prefs.fontSize + 10), 36f);
             return chip;
         }
 
@@ -1792,6 +2595,14 @@ namespace DeniaMd.Shell
 
         private void OnModeChanged(int index)
         {
+            // epub 是从压缩包生成的文本，写回去会毁掉原书 —— 锁死在阅读模式
+            if (index != 0 && Document.DocumentFormats.IsEpub(_currentPath))
+            {
+                Notify("epub 不支持编辑");
+                _modeSwitch?.Select(0, false);
+                return;
+            }
+
             _mode = index switch
             {
                 1 => AppMode.Edit,
@@ -2451,7 +3262,14 @@ namespace DeniaMd.Shell
             Place();
             card.RegisterCallback<GeometryChangedEvent>(_ => Place());
 
-            // 从下方升起 + 淡入
+            // 从下方升起 + 淡入（减少动效时直接出现）
+            if (ReduceMotion)
+            {
+                card.style.translate = new Translate(0, 0);
+                card.style.opacity = 1;
+                return;
+            }
+
             card.style.transitionProperty = new System.Collections.Generic.List<StylePropertyName>
             {
                 new StylePropertyName("translate"), new StylePropertyName("opacity"),
@@ -2484,7 +3302,13 @@ namespace DeniaMd.Shell
                 return;
             }
 
-            // 与升起对称：往下落 + 淡出，动画结束再摘掉
+            // 与升起对称：往下落 + 淡出，动画结束再摘掉（减少动效时直接摘掉）
+            if (ReduceMotion)
+            {
+                panel.RemoveFromHierarchy();
+                return;
+            }
+
             card.style.transitionProperty = new System.Collections.Generic.List<StylePropertyName>
             {
                 new StylePropertyName("translate"), new StylePropertyName("opacity"),
@@ -2517,7 +3341,7 @@ namespace DeniaMd.Shell
         /// <summary>按阅读进度把立绘从上沿平移到下沿（只平移，不缩放）。</summary>
         private void UpdatePaneArtOffset()
         {
-            if (_paneArtBox == null || _paneArtImage == null) return;
+            if (_paneArtBox == null || _paneArtImage == null || _previewScroll == null) return;
 
             var boxH = _paneArtBox.layout.height;
             var paneW = (_paneArtBox.parent as VisualElement)?.layout.width ?? 0f;
@@ -2567,13 +3391,12 @@ namespace DeniaMd.Shell
 
             var artImage = new VisualElement { pickingMode = PickingMode.Ignore };
             artImage.style.position = Position.Absolute;
-            Ui.SetBackground(artImage, "Skins/pane_deco", stretch: true);
             artBox.Add(artImage);
             center.Add(artBox);
 
             _paneArtBox = artBox;
             _paneArtImage = artImage;
-            _paneArtAspect = Ui.TextureAspect("Skins/pane_deco");
+            ApplyPaneDecoTexture();
             artBox.RegisterCallback<GeometryChangedEvent>(_ => UpdatePaneArtOffset());
 
             _centerHost = Ui.Column();
@@ -2601,7 +3424,11 @@ namespace DeniaMd.Shell
             };
 
             // 首次布局完成时视口才有真实高度，靠事件而不是定时器补这一次
-            _previewScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => UpdateOutlineActive());
+            _previewScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                UpdateOutlineActive();
+                ApplyPageImageCap();
+            });
             _previewHost.Add(_previewScroll);
 
             _content = Ui.Column();
@@ -2697,6 +3524,9 @@ namespace DeniaMd.Shell
                 _editorScroll.scrollOffset = new Vector2(0f, y);
                 evt.StopPropagation();
             }, TrickleDown.TrickleDown);
+
+            // 整页翻页：滚轮在预览区里被接管，改走翻页
+            _root.RegisterCallback<WheelEvent>(OnPreviewWheel, TrickleDown.TrickleDown);
 
             BuildLargeDocHint();
             BuildFindBar();
@@ -3055,12 +3885,28 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>
-        /// 右栏左侧的进度提示：三张立绘各占一层，谁被越过就由谁出来。
+        /// 右栏左侧的进度提示：三张立绘各占一层，同一时刻只显示当前进度档位对应的那张。
         /// 左沿往滚动条底下探 6px（滚动条覆盖层挂在 _root 最上层会压住它），
         /// 看起来像从侧栏和滚动条之间夹出来。
+        /// 外层包一个铺满右栏、overflow:hidden 的宿主，贴图上滑越过顶栏下沿就被裁掉，
+        /// 和正文滚进顶栏一样消失，不会盖住顶栏。
         /// </summary>
         private void BuildMilestoneLayer(VisualElement side)
         {
+            var host = new VisualElement
+            {
+                name = "mm-milestone-host",
+                pickingMode = PickingMode.Ignore,
+            };
+            host.style.position = Position.Absolute;
+            // 绝对定位以父级外沿为基准：top 0 就是右栏顶边（顶栏下沿），超出的贴图在此被裁掉
+            host.style.top = 0;
+            host.style.bottom = 0;
+            host.style.left = -T.SpacingM - 6f;
+            host.style.width = MilestoneWidth;
+            host.style.overflow = Overflow.Hidden;
+            side.Add(host);
+
             for (var i = 0; i < MilestoneRatios.Length; i++)
             {
                 var ratio = Mathf.RoundToInt(MilestoneRatios[i] * 100f);
@@ -3070,8 +3916,7 @@ namespace DeniaMd.Shell
                     pickingMode = PickingMode.Ignore,
                 };
                 art.style.position = Position.Absolute;
-                // 绝对定位按内边距内算；减掉内边距再往里探 6px，左沿就被滚动条压住一点
-                art.style.left = -T.SpacingM - 6f;
+                art.style.left = 0;
                 art.style.width = MilestoneWidth;
                 art.style.display = DisplayStyle.None;
 
@@ -3080,7 +3925,7 @@ namespace DeniaMd.Shell
                 art.style.height = MilestoneWidth / Mathf.Max(0.15f, aspect);
                 Ui.SetBackground(art, path, true);
 
-                side.Add(art);
+                host.Add(art);
                 _milestones.Add(art);
             }
 
@@ -3088,9 +3933,10 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>
-        /// 每张立绘按自己的里程碑算位置：y = 比例 × 可滚动距离 + 0.8 × 视口高 − 当前滚动。
-        /// 越过该比例才露头，之后与正文同速上移、从顶端离开。
-        /// 短文档里几个里程碑挤在一屏内时，它们会**同时存在**（各在各的高度），不再互相顶掉。
+        /// 贴图完全由进度百分比驱动：先取与状态栏同一来源的进度比例并四舍五入成显示的
+        /// 整数百分比，落在哪一档就只显示那一张（25–49 → 25%，50–74 → 50%，75–99 → 75%，
+        /// 未到 25% 或已到 100% 都不显示）。位置同样只按该档位内的百分比线性上移：
+        /// 进档时从视口 80% 处露出，到下一档时恰好滑出顶部，不再受正文长度影响。
         /// </summary>
         private void UpdateProgressMilestones()
         {
@@ -3106,16 +3952,27 @@ namespace DeniaMd.Shell
                 return;
             }
 
-            var max = (float)scroller.highValue;
-            var scroll = (float)scroller.value;
+            var ratio = ReadProgressRatio();
+            var percent = Mathf.RoundToInt(ratio * 100f);
+
+            var active = -1;
+            for (var i = 0; i < _milestones.Count; i++)
+            {
+                var lo = Mathf.RoundToInt(MilestoneRatios[i] * 100f);
+                var hi = i + 1 < MilestoneRatios.Length
+                    ? Mathf.RoundToInt(MilestoneRatios[i + 1] * 100f)
+                    : 100;
+                if (percent >= lo && percent < hi)
+                {
+                    active = i;
+                    break;
+                }
+            }
 
             for (var i = 0; i < _milestones.Count; i++)
             {
                 var art = _milestones[i];
-                var threshold = MilestoneRatios[i] * max;
-
-                // 没越过之前不出现（否则短文里一打开就三张堆在底部）
-                if (scroll < threshold - 0.5f)
+                if (i != active)
                 {
                     art.style.display = DisplayStyle.None;
                     continue;
@@ -3124,12 +3981,24 @@ namespace DeniaMd.Shell
                 var height = art.resolvedStyle.height;
                 if (float.IsNaN(height) || height <= 1f) height = MilestoneWidth * 4f / 3f;
 
-                var y = threshold + viewH * 0.8f - scroll;
-                var visible = y < viewH && y + height > 0f;
+                var loRatio = MilestoneRatios[i];
+                var hiRatio = i + 1 < MilestoneRatios.Length ? MilestoneRatios[i + 1] : 1f;
+                var band = Mathf.Clamp01((ratio - loRatio) / (hiRatio - loRatio));
+                var y = Mathf.Lerp(viewH * 0.8f, -height, band);
 
-                art.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-                if (visible) art.style.top = y;
+                art.style.display = DisplayStyle.Flex;
+                art.style.top = y;
             }
+        }
+
+        /// <summary>当前阅读进度（0–1）：状态栏百分比与进度贴图共用这一份，保证同档。</summary>
+        private float ReadProgressRatio()
+        {
+            var scroller = _previewScroll?.verticalScroller;
+            if (scroller == null) return 0f;
+            return scroller.highValue <= 0.001f
+                ? 1f
+                : Mathf.Clamp01((float)(scroller.value / scroller.highValue));
         }
 
         /// <summary>右栏底部的角色贴纸。</summary>
@@ -3167,6 +4036,11 @@ namespace DeniaMd.Shell
             bar.style.paddingRight = T.SpacingL;
 
             _statusInfo = Ui.Text("就绪", "mm-text--caption mm-text--stat");
+            // Label 自带不对称的上下外边距会把文字往下顶；清零并做一点光学补偿让文字在底栏垂直居中
+            _statusInfo.style.marginTop = 0;
+            _statusInfo.style.marginBottom = 0;
+            _statusInfo.style.unityTextAlign = TextAnchor.MiddleLeft;
+            _statusInfo.style.top = -T.Caption * 0.085f;
             bar.Add(_statusInfo);
             bar.Add(Ui.Spacer());
 
@@ -3174,6 +4048,9 @@ namespace DeniaMd.Shell
             _statusPercent.style.minWidth = 34;
             _statusPercent.style.unityTextAlign = TextAnchor.MiddleRight;
             _statusPercent.style.marginLeft = T.SpacingS;
+            _statusPercent.style.marginTop = 0;
+            _statusPercent.style.marginBottom = 0;
+            _statusPercent.style.top = -T.Caption * 0.085f;
 
             // 缩放滑块已搬进「唱片」弹窗（缩放唱片 → 右下角），状态栏只留阅读进度
             bar.Add(_statusPercent);
@@ -3214,6 +4091,13 @@ namespace DeniaMd.Shell
             _recordDisc.RegisterCallback<PointerDownEvent>(OnRecordPointerDown);
             _recordDisc.RegisterCallback<PointerMoveEvent>(OnRecordPointerMove);
             _recordDisc.RegisterCallback<PointerUpEvent>(OnRecordPointerUp);
+            // 打开时让唱片自己缓缓顺时针转（纯视觉特效，不改缩放）；拖动时暂停由指针接管
+            _recordDisc.schedule.Execute(() =>
+            {
+                if (!ZoomPopupOpen || _recordDragging || ReduceMotion) return;
+                _recordAngle += RecordAutoSpinSpeed * Time.unscaledDeltaTime;
+                ApplyRecordRotation();
+            }).Every(16);
             _zoomPopup.Add(_recordDisc);
 
             // 右下角：旧滑块挪过来 + 当前缩放百分比
@@ -3313,11 +4197,17 @@ namespace DeniaMd.Shell
 
             // 唱片跟着指针一起转，手感才对得上
             _recordAngle += delta;
-            _recordDisc.style.rotate = new Rotate(new Angle(_recordAngle, AngleUnit.Degree));
+            ApplyRecordRotation();
 
             SetZoom(_zoom + delta / 360f, rerender: false);
             ScheduleZoomRender();
             evt.StopPropagation();
+        }
+
+        private void ApplyRecordRotation()
+        {
+            if (_recordDisc != null)
+                _recordDisc.style.rotate = new Rotate(new Angle(_recordAngle, AngleUnit.Degree));
         }
 
         private void OnRecordPointerUp(PointerUpEvent evt)
@@ -3417,8 +4307,28 @@ namespace DeniaMd.Shell
                 var source = new Platform.FileDocumentSource(path);
                 string text;
                 Encoding encoding;
-                using (var stream = source.OpenRead())
-                    text = Document.TextFileReader.ReadAll(stream, ForcedEncoding(), out encoding);
+                string assetDir = null;
+
+                if (Document.DocumentFormats.IsEpub(path))
+                {
+                    // epub 是压缩包：解包出章节文本与图片，文本是生成的，不能写回原书
+                    var cacheRoot = Core.Services.HasStorage ? Core.Services.Storage.CacheDir : Path.GetTempPath();
+                    var book = Document.EpubReader.Read(path, cacheRoot, out var epubError);
+                    if (book == null)
+                    {
+                        Notify("epub 打开失败：" + epubError);
+                        return false;
+                    }
+
+                    text = book.Markdown;
+                    encoding = new UTF8Encoding(false);
+                    assetDir = book.AssetDirectory;
+                }
+                else
+                {
+                    using (var stream = source.OpenRead())
+                        text = Document.TextFileReader.ReadAll(stream, ForcedEncoding(), out encoding);
+                }
 
                 // 先把当前标签的滚动位置存下来，切回来才能回到原处
                 RememberScroll();
@@ -3426,6 +4336,7 @@ namespace DeniaMd.Shell
                 var tab = new Document.DocumentTab();
                 tab.Model.Load(path, text, encoding);
                 tab.BindSource(source);
+                tab.AssetDirectory = assetDir;
                 // watcher 在后台线程回调，这里只置位，主线程轮询时再动 UI
                 source.Changed += _ => tab.NoteExternalChange();
 
@@ -3441,6 +4352,8 @@ namespace DeniaMd.Shell
                 RenderDocument();
                 SaveSession();
                 ApplyDefaultOpenMode();
+                if (Document.DocumentFormats.IsEpub(path) && _mode != AppMode.Read)
+                    _modeSwitch?.Select(0);
 
                 SecureLog.Info($"[Shell] 打开文档 {path}（{encoding.WebName}，{text.Length} 字符，共 {_tabs.Count} 个标签）");
                 return true;
@@ -3713,6 +4626,12 @@ namespace DeniaMd.Shell
         {
             if (tab == null || string.IsNullOrEmpty(tab.Path)) return false;
 
+            if (!Document.DocumentFormats.IsEditable(tab.Path))
+            {
+                Notify("epub 不支持保存");
+                return false;
+            }
+
             try
             {
                 TextFileReader.WriteAllText(tab.Path, tab.Model.Text, EncodingForWrite(tab.Model.Encoding));
@@ -3737,6 +4656,10 @@ namespace DeniaMd.Shell
                 : 0f;
 
             _content.Clear();
+            // 内容重建了，旧的页尾留白引用全部作废
+            _gapEls.Clear();
+            _gapAfter.Clear();
+            _pageKey = null;
             if (!keepScroll) _previewScroll.scrollOffset = Vector2.zero;
 
             if (string.IsNullOrEmpty(_currentPath))
@@ -3758,7 +4681,8 @@ namespace DeniaMd.Shell
 
             // 首个 H1 渲染成主视觉封套，正文里跳过避免重复
             var rt = Mathf.Approximately(_zoom, 1f) ? T : T.Scaled(_zoom);
-            var baseDir = string.IsNullOrEmpty(_currentPath) ? null : Path.GetDirectoryName(_currentPath);
+            var baseDir = Active?.AssetDirectory
+                          ?? (string.IsNullOrEmpty(_currentPath) ? null : Path.GetDirectoryName(_currentPath));
             var renderer = new MarkdownRenderer(rt, new MarkdownRenderOptions
             {
                 SkipFirstHeading = true,
@@ -3773,7 +4697,12 @@ namespace DeniaMd.Shell
 
             _blockCache.ResetStats();
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            _rendered = renderer.Render(_currentText);
+            // txt 不能直接当 Markdown 解析，先转成转义过的段落
+            var renderSource = Document.DocumentFormats.IsPlainText(_currentPath)
+                ? Document.PlainTextConverter.ToMarkdown(_currentText)
+                : _currentText;
+
+            _rendered = renderer.Render(renderSource);
             watch.Stop();
 
             SecureLog.Info($"[Render] 首屏 {_rendered.BlockCount} 块 / {_rendered.CharCount} 字符 / " +
@@ -3785,14 +4714,23 @@ namespace DeniaMd.Shell
             _rendered.OnFilled = element => SkinBinder.Bind(element, rt);
             ScheduleProgressiveFill(_rendered, watch);
 
+            VisualElement heroEl = null;
             if (!string.IsNullOrEmpty(_rendered.Title))
-                _content.Add(BuildHero(_rendered.Title, _rendered.Subtitle));
+            {
+                heroEl = BuildHero(_rendered.Title, _rendered.Subtitle);
+                _content.Add(heroEl);
+            }
 
             _rendered.Root.style.flexShrink = 0;
             _content.Add(_rendered.Root);
 
+            // 读到末尾才露出的「阅读完成」贴图：正文最后一项，随翻阅滚上来；
+            // 滚动上限因此覆盖整张图，图片完全显示后滚轮才到底
+            _content.Add(BuildReadCompleteSticker());
+
             // 封套与正文都是渲染时新建的，初始绑定没覆盖到，这里统一补绑
             SkinBinder.Bind(_content, rt);
+            ApplyCustomHero(heroEl);
             EnablePreviewTextSelection();
 
             RebuildOutline();
@@ -3811,6 +4749,69 @@ namespace DeniaMd.Shell
                     if (s != null) s.value = keepRatio * s.highValue;
                     UpdateProgress();
                 }).ExecuteLater(32);
+        }
+
+        /// <summary>用户在外观页设过封面图时覆盖皮肤底图（须在 SkinBinder.Bind 之后调用）。</summary>
+        private void ApplyCustomHero(VisualElement hero)
+        {
+            if (hero == null || _heroTexture == null) return;
+
+            hero.style.backgroundImage = new StyleBackground(Background.FromTexture2D(_heroTexture));
+            hero.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+        }
+
+        /// <summary>窗格底图：自定义优先，否则回退皮肤令牌（须在 SkinBinder.Bind 之后调用）。</summary>
+        private void ApplyWindowBackgroundOverride()
+        {
+            var tex = _windowBgTexture ?? T.WindowBackground;
+            if (tex == null)
+            {
+                if (_windowBgTexture == null) _root.style.backgroundImage = StyleKeyword.None;
+                return;
+            }
+
+            _root.style.backgroundImage = new StyleBackground(Background.FromTexture2D(tex));
+            _root.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+        }
+
+        /// <summary>正文区装饰图：自定义图优先，其次皮肤包里的 paneDeco，最后回退内置贴图。</summary>
+        private void ApplyPaneDecoTexture()
+        {
+            if (_paneArtImage == null) return;
+
+            var tex = _paneDecoTexture ?? T.PaneDecoImage ?? Resources.Load<Texture2D>("Skins/pane_deco");
+            if (tex == null) return;
+
+            _paneArtImage.style.backgroundImage = new StyleBackground(Background.FromTexture2D(tex));
+            _paneArtImage.style.backgroundSize = new StyleBackgroundSize(
+                new BackgroundSize(Length.Percent(100), Length.Percent(100)));
+            _paneArtAspect = tex.height <= 0 ? 1f : (float)tex.width / tex.height;
+            UpdatePaneArtOffset();
+        }
+
+        /// <summary>
+        /// 正文末尾的「阅读完成」贴图：保持原图比例、在文档框内水平居中。
+        /// 贴图为不压缩的原始导入资源（见 read_complete.png.meta）。
+        /// </summary>
+        private static VisualElement BuildReadCompleteSticker()
+        {
+            const float width = 300f;
+            var tex = Resources.Load<Texture2D>("UI/read_complete");
+
+            var wrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            wrap.style.alignSelf = Align.Center;
+            wrap.style.flexShrink = 0;
+            wrap.style.marginTop = 28;
+            wrap.style.marginBottom = 44;
+            wrap.style.width = width;
+            wrap.style.height = Mathf.Round(width * (tex != null && tex.width > 0 ? (float)tex.height / tex.width : 4f / 3f));
+
+            if (tex != null)
+            {
+                wrap.style.backgroundImage = new StyleBackground(Background.FromTexture2D(tex));
+                wrap.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Contain));
+            }
+            return wrap;
         }
 
         /// <summary>
@@ -3950,9 +4951,15 @@ namespace DeniaMd.Shell
             _windowTitle.text = name + mark + " - " + AppInfo.DisplayName;
         }
 
-        /// <summary>用系统对话框打开文档。</summary>
+        /// <summary>用系统对话框打开文档。Android 没有系统对话框，改弹应用内文件浏览器。</summary>
         private void OpenViaPicker()
         {
+            if (Application.platform == RuntimePlatform.Android)
+            {
+                ShowAndroidFileBrowser(null);
+                return;
+            }
+
             var picker = FilePickerFactory.Current;
             if (!picker.IsSupported)
             {
@@ -3960,10 +4967,210 @@ namespace DeniaMd.Shell
                 return;
             }
 
-            var path = picker.PickOpenFile("打开 Markdown 文档", "md");
+            var path = picker.PickOpenFile("打开文档", "*.md;*.markdown;*.mdown;*.mkd;*.mdx;*.txt;*.epub");
             if (string.IsNullOrEmpty(path)) return;   // 用户取消
 
             OpenDocument(path);
+        }
+
+        // ==================== Android 文件浏览器 ====================
+
+        private VisualElement _androidBrowser;
+
+        /// <summary>
+        /// Android 上用应用内浏览器代替系统文件对话框（系统对话框要 onActivityResult，
+        /// 没有原生插件接不到结果）。直接列目录，点文件即打开。
+        /// </summary>
+        private void ShowAndroidFileBrowser(string directory)
+        {
+            if (_androidBrowser != null)
+            {
+                _androidBrowser.RemoveFromHierarchy();
+                _androidBrowser = null;
+            }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Android 10 及以下需要运行时申请读存储；11+ 的「所有文件访问」要去系统设置里开。
+            // 这里不用 UnityEngine.Android.Permission（依赖未启用的 AndroidJNI 模块），直接调 Activity。
+            try
+            {
+                using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+                {
+                    activity.Call("requestPermissions",
+                        new string[] { "android.permission.READ_EXTERNAL_STORAGE" }, 1001);
+                }
+            }
+            catch { /* 申请失败不挡流程，下面列目录失败会给提示 */ }
+#endif
+
+            var dir = directory;
+            if (string.IsNullOrEmpty(dir))
+            {
+                var candidates = new[]
+                {
+                    "/storage/emulated/0/Download",
+                    "/storage/emulated/0/Documents",
+                    "/storage/emulated/0",
+                    Application.persistentDataPath,
+                };
+                foreach (var c in candidates)
+                {
+                    if (Directory.Exists(c)) { dir = c; break; }
+                }
+                if (string.IsNullOrEmpty(dir)) dir = Application.persistentDataPath;
+            }
+
+            var layer = new VisualElement();
+            layer.style.position = Position.Absolute;
+            layer.style.left = 0;
+            layer.style.top = 0;
+            layer.style.right = 0;
+            layer.style.bottom = 0;
+            layer.style.backgroundColor = ColorUtil.WithAlpha(T.InkDark, 0.4f);
+            layer.style.alignItems = Align.Center;
+            layer.style.justifyContent = Justify.Center;
+            layer.RegisterCallback<ClickEvent>(_ => CloseAndroidBrowser());
+
+            var card = new VisualElement();
+            card.style.width = Length.Percent(86);
+            card.style.height = Length.Percent(80);
+            card.style.backgroundColor = T.SurfaceLight;
+            card.style.borderTopLeftRadius = 14;
+            card.style.borderTopRightRadius = 14;
+            card.style.borderBottomLeftRadius = 14;
+            card.style.borderBottomRightRadius = 14;
+            card.style.paddingTop = 14;
+            card.style.paddingBottom = 14;
+            card.style.paddingLeft = 16;
+            card.style.paddingRight = 16;
+            card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+
+            var header = Ui.Row();
+            header.style.alignItems = Align.Center;
+            header.style.marginBottom = 8;
+
+            var title = Ui.Text("打开文档", "mm-text--strong");
+            title.style.fontSize = 16;
+            title.style.color = T.InkDark;
+            title.style.flexGrow = 1;
+            header.Add(title);
+
+            var up = Ui.Text("上一级", "mm-text--caption");
+            up.style.color = T.Accent;
+            up.style.marginRight = 14;
+            up.style.paddingTop = 4;
+            up.style.paddingBottom = 4;
+            up.RegisterCallback<ClickEvent>(_ =>
+            {
+                var parent = Path.GetDirectoryName(dir);
+                if (!string.IsNullOrEmpty(parent)) ShowAndroidFileBrowser(parent);
+            });
+            header.Add(up);
+
+            var close = Ui.Text("关闭", "mm-text--caption");
+            close.style.color = ColorUtil.WithAlpha(T.InkDark, 0.6f);
+            close.style.paddingTop = 4;
+            close.style.paddingBottom = 4;
+            close.RegisterCallback<ClickEvent>(_ => CloseAndroidBrowser());
+            header.Add(close);
+            card.Add(header);
+
+            var pathLabel = Ui.Text(dir, "mm-text--caption");
+            pathLabel.style.fontSize = 11;
+            pathLabel.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
+            pathLabel.style.marginBottom = 8;
+            pathLabel.style.whiteSpace = WhiteSpace.Normal;
+            card.Add(pathLabel);
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.style.flexGrow = 1;
+            card.Add(scroll);
+
+            var list = Ui.Column();
+            scroll.Add(list);
+
+            try
+            {
+                var dirs = new List<string>();
+                var files = new List<string>();
+
+                foreach (var d in Directory.GetDirectories(dir))
+                {
+                    var name = Path.GetFileName(d);
+                    if (string.IsNullOrEmpty(name) || name.StartsWith(".")) continue;
+                    dirs.Add(d);
+                }
+                foreach (var f in Directory.GetFiles(dir))
+                {
+                    if (!Document.DocumentFormats.IsSupported(f)) continue;
+                    files.Add(f);
+                }
+
+                dirs.Sort(StringComparer.OrdinalIgnoreCase);
+                files.Sort(StringComparer.OrdinalIgnoreCase);
+
+                void AddRow(string label, string sub, Action onClick)
+                {
+                    var row = Ui.Row();
+                    row.style.paddingTop = 10;
+                    row.style.paddingBottom = 10;
+                    row.style.paddingLeft = 6;
+                    row.style.paddingRight = 6;
+                    row.style.alignItems = Align.Center;
+
+                    var text = Ui.Text(label, "mm-text");
+                    text.style.fontSize = 14;
+                    text.style.color = T.InkDark;
+                    text.style.flexGrow = 1;
+                    text.style.whiteSpace = WhiteSpace.NoWrap;
+                    text.style.overflow = Overflow.Hidden;
+                    text.style.textOverflow = TextOverflow.Ellipsis;
+                    row.Add(text);
+
+                    if (!string.IsNullOrEmpty(sub))
+                    {
+                        var s2 = Ui.Text(sub, "mm-text--caption");
+                        s2.style.fontSize = 11;
+                        s2.style.color = ColorUtil.WithAlpha(T.InkDark, 0.45f);
+                        row.Add(s2);
+                    }
+
+                    row.RegisterCallback<ClickEvent>(_ => onClick?.Invoke());
+                    list.Add(row);
+                }
+
+                foreach (var d in dirs) AddRow("📁  " + Path.GetFileName(d), null, () => ShowAndroidFileBrowser(d));
+                foreach (var f in files) AddRow(Path.GetFileName(f), null, () => { CloseAndroidBrowser(); OpenDocument(f); });
+
+                if (dirs.Count == 0 && files.Count == 0)
+                {
+                    var empty = Ui.Text("这个目录里没有可打开的文档", "mm-text--caption");
+                    empty.style.color = ColorUtil.WithAlpha(T.InkDark, 0.5f);
+                    empty.style.paddingTop = 12;
+                    list.Add(empty);
+                }
+            }
+            catch (Exception e)
+            {
+                var err = Ui.Text("无法读取该目录：" + e.Message, "mm-text--caption");
+                err.style.color = ColorUtil.WithAlpha(T.InkDark, 0.6f);
+                err.style.whiteSpace = WhiteSpace.Normal;
+                err.style.paddingTop = 12;
+                list.Add(err);
+            }
+
+            layer.Add(card);
+            _root.Add(layer);
+            layer.BringToFront();
+            _androidBrowser = layer;
+        }
+
+        private void CloseAndroidBrowser()
+        {
+            if (_androidBrowser == null) return;
+            _androidBrowser.RemoveFromHierarchy();
+            _androidBrowser = null;
         }
 
         /// <summary>另存为：写盘后把当前文档切到新路径，脏标记归零。</summary>
@@ -4216,7 +5423,23 @@ namespace DeniaMd.Shell
         /// <summary>窗口重新获得焦点时补一次指纹校验（watcher 漏事件时唯一的兜底）。</summary>
         private void OnApplicationFocusChanged(bool focused)
         {
-            if (!focused) return;
+            if (!focused)
+            {
+                StopMiddleScroll();
+                return;
+            }
+
+            // 从最小化还原：内容轻淡入
+            if (_minimizedByButton)
+            {
+                _minimizedByButton = false;
+                if (!ReduceMotion)
+                {
+                    SetRootChildrenOpacityInstant(0f);
+                    _root.schedule.Execute(() => FadeRootChildren(1f, 0.2f)).ExecuteLater(16);
+                    _root.schedule.Execute(ResetRootChildrenOpacity).ExecuteLater(300);
+                }
+            }
 
             // 刚切回来文件可能还在写，稍等一下再比
             _root.schedule.Execute(PollExternalChanges).ExecuteLater(400);
@@ -4243,7 +5466,8 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>
-        /// 处理拖进来的路径：目录展开成其中的 Markdown，文件按扩展名过滤。
+        /// 处理拖进来的路径：目录展开成其中的 Markdown，文件按扩展名过滤；
+        /// 皮肤压缩包（.zip）直接安装并切换皮肤。
         /// 一次最多开 12 个标签，避免手滑拖进一个几百文件的目录。
         /// </summary>
         public void AcceptDroppedPaths(IEnumerable<string> paths)
@@ -4251,6 +5475,7 @@ namespace DeniaMd.Shell
             if (paths == null) return;
 
             var files = new List<string>();
+            var skinZips = new List<string>();
             foreach (var raw in paths)
             {
                 if (string.IsNullOrWhiteSpace(raw)) continue;
@@ -4262,9 +5487,13 @@ namespace DeniaMd.Shell
                         foreach (var file in MarkdownFileScanner.Scan(raw))
                             if (files.Count < 12) files.Add(file);
                     }
-                    else if (MarkdownFileScanner.IsMarkdownFile(raw))
+                    else if (Document.DocumentFormats.IsSupported(raw))
                     {
                         files.Add(raw);
+                    }
+                    else if (Theme.SkinPackage.IsArchive(raw))
+                    {
+                        skinZips.Add(raw);
                     }
                 }
                 catch (Exception e)
@@ -4272,12 +5501,37 @@ namespace DeniaMd.Shell
                     SecureLog.Warn("[Drop] 处理拖入路径失败: " + e.Message);
                 }
 
-                if (files.Count >= 12) break;
+                if (files.Count >= 12 && skinZips.Count >= 4) break;
+            }
+
+            var hadSettings = _settingsLayer != null;
+            var appliedSkins = 0;
+            foreach (var zip in skinZips)
+            {
+                var result = Theme.SkinPackage.Install(zip);
+                if (!result.Success)
+                {
+                    Notify(result.Message);
+                    continue;
+                }
+
+                _theme.Apply(result.SkinId);
+                var prefs = SettingsRoot.appearance;
+                prefs.skinId = _theme.CurrentSkinId;
+                _settings?.Save();
+                appliedSkins++;
+                Notify("已应用皮肤：" + result.SkinName);
+            }
+
+            if (appliedSkins > 0 && hadSettings)
+            {
+                OpenSettings();
+                SelectSettingsTab(1);
             }
 
             if (files.Count == 0)
             {
-                Notify("拖入的文件里没有 Markdown 文档");
+                if (appliedSkins == 0) Notify("拖入的文件里没有 Markdown 文档或皮肤压缩包");
                 return;
             }
 
@@ -4285,7 +5539,7 @@ namespace DeniaMd.Shell
             foreach (var file in files)
                 if (OpenDocument(file)) opened++;
 
-            if (opened > 0) Notify($"已打开拖入的 {opened} 个文档");
+            if (opened > 0 && appliedSkins == 0) Notify($"已打开拖入的 {opened} 个文档");
         }
 
         // ==================== 最近打开（T4-03） ====================
@@ -4564,6 +5818,7 @@ namespace DeniaMd.Shell
             {
                 if (evt.keyCode != KeyCode.Escape) return;
 
+                if (_androidBrowser != null) { CloseAndroidBrowser(); evt.StopPropagation(); return; }
                 if (_settingsLayer != null) { CloseSettings(); evt.StopPropagation(); return; }
                 if (_confirmLayer != null) { CloseConfirm(); evt.StopPropagation(); return; }
                 if (_myPanel != null) { CloseMyPanel(); evt.StopPropagation(); return; }
@@ -5169,10 +6424,7 @@ namespace DeniaMd.Shell
         {
             if (_previewScroll?.verticalScroller == null || _statusPercent == null) return;
 
-            var scroller = _previewScroll.verticalScroller;
-            var ratio = scroller.highValue <= 0.001f ? 1f : Mathf.Clamp01((float)(scroller.value / scroller.highValue));
-
-            _statusPercent.text = Mathf.RoundToInt(ratio * 100f) + "%";
+            _statusPercent.text = Mathf.RoundToInt(ReadProgressRatio() * 100f) + "%";
         }
 
         // ==================== 主题 ====================
@@ -5194,17 +6446,45 @@ namespace DeniaMd.Shell
             var skins = _theme.AvailableSkins();
             if (skins.Count <= 1)
             {
-                Notify("只找到一套皮肤，把 JSON 放进 skins 目录即可增加");
+                Notify("只找到一套皮肤，把皮肤压缩包（.zip）拖入窗口即可添加");
                 return;
             }
 
             var index = 0;
             for (var i = 0; i < skins.Count; i++)
-                if (skins[i].Id == _theme.CurrentSkinId) { index = i; break; }
+                if (string.Equals(skins[i].Id, _theme.CurrentSkinId, StringComparison.OrdinalIgnoreCase))
+                {
+                    index = i;
+                    break;
+                }
 
             var next = skins[(index + 1) % skins.Count];
-            _theme.Apply(next.Id);
-            Notify("已切换到皮肤：" + next.Name);
+            SwitchSkin(next.Id);
+        }
+
+        /// <summary>切换皮肤并记住选择；之前在设置面板里的话换完仍停在外观页。</summary>
+        private void SwitchSkin(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+
+            var hadSettings = _settingsLayer != null;
+            if (!string.Equals(id, _theme.CurrentSkinId, StringComparison.OrdinalIgnoreCase))
+                _theme.Apply(id);   // 触发 OnThemeChanged：整棵树重建 + 预览重渲染
+
+            var prefs = SettingsRoot.appearance;
+            if (!string.Equals(prefs.skinId, _theme.CurrentSkinId, StringComparison.OrdinalIgnoreCase))
+            {
+                prefs.skinId = _theme.CurrentSkinId;
+                _settings?.Save();
+            }
+
+            if (hadSettings)
+            {
+                OpenSettings();
+                SelectSettingsTab(1);
+            }
+
+            Notify("已切换到皮肤：" + (_theme.Tokens.Meta?.name ?? id));
         }
 
         // ==================== 杂项 ====================
@@ -5248,6 +6528,7 @@ namespace DeniaMd.Shell
             _selAnchorLabel = null;
             _selFocusLabel = null;
             _selLayer = null;
+            _labelLinks.Clear();
 
             if (_rendered?.Root == null) return;
 
@@ -5262,7 +6543,9 @@ namespace DeniaMd.Shell
             {
                 label.selection.isSelectable = false;
                 _selectableLabels.Add(label);
-                _plainTexts[label] = RichTagPattern.Replace(label.text ?? string.Empty, string.Empty);
+                var plain = ParsePreviewLinks(label.text ?? string.Empty, out var links);
+                _plainTexts[label] = plain;
+                if (links.Count > 0) _labelLinks[label] = links;
             }
 
             _content.Add(_selLayer);
@@ -5284,6 +6567,15 @@ namespace DeniaMd.Shell
             if (evt.button != 0) return;
 
             var label = FindSelectableLabel(evt.target as VisualElement);
+
+            // 点在超链接上：直接打开链接，不进入自定义选字
+            if (label != null && TryHitPreviewLink(label, evt.position, out var linkUrl))
+            {
+                OpenExternalLink(linkUrl);
+                evt.StopPropagation();
+                return;
+            }
+
             if (label == null)
             {
                 ClearPreviewSelection();
@@ -5319,6 +6611,167 @@ namespace DeniaMd.Shell
             if (evt.button != 0 || !_selDragging) return;
             _selDragging = false;
             evt.StopPropagation();
+        }
+
+        // ---- 阅读模式超链接 ----
+
+        /// <summary>
+        /// 从 Label 的富文本里解析出纯文本和其中的 &lt;a href&gt; 链接区间（索引与纯文本一致），
+        /// 用于按字符光标位置做点击命中。
+        /// </summary>
+        private static string ParsePreviewLinks(string raw, out List<PreviewLink> links)
+        {
+            links = new List<PreviewLink>();
+            if (string.IsNullOrEmpty(raw)) return raw ?? string.Empty;
+
+            var sb = new StringBuilder(raw.Length);
+            var openStart = -1;
+            string openUrl = null;
+            var i = 0;
+            while (i < raw.Length)
+            {
+                if (raw[i] == '<')
+                {
+                    var m = RichTagPattern.Match(raw, i);
+                    if (m.Success && m.Index == i)
+                    {
+                        var tag = m.Value;
+                        if (tag.StartsWith("<a", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (openUrl == null)
+                            {
+                                openUrl = ExtractHref(tag);
+                                openStart = sb.Length;
+                            }
+                        }
+                        else if (tag.StartsWith("</a>", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (openUrl != null && sb.Length > openStart)
+                                links.Add(new PreviewLink { Start = openStart, End = sb.Length, Url = openUrl });
+                            openUrl = null;
+                            openStart = -1;
+                        }
+
+                        i += m.Length;
+                        continue;
+                    }
+                }
+
+                sb.Append(raw[i]);
+                i++;
+            }
+
+            return sb.ToString();
+        }
+
+        private static string ExtractHref(string tag)
+        {
+            const string key = "href=\"";
+            var idx = tag.IndexOf(key, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return string.Empty;
+            var start = idx + key.Length;
+            var end = tag.IndexOf('"', start);
+            return end < 0 ? tag.Substring(start) : tag.Substring(start, end - start);
+        }
+
+        /// <summary>指针位置是否落在某个链接的文字区间上；字符矩形用现成的光标位置表估算。</summary>
+        private bool TryHitPreviewLink(Label label, Vector2 panelPos, out string url)
+        {
+            url = null;
+            if (label == null || !_labelLinks.TryGetValue(label, out var links) || links.Count == 0) return false;
+
+            var carets = Carets(label);
+            if (carets.Length == 0) return false;
+
+            var local = label.WorldToLocal(panelPos);
+            var lineH = Mathf.Max(12f, label.resolvedStyle.fontSize * 1.6f);
+            foreach (var link in links)
+            {
+                var from = Mathf.Clamp(link.Start, 0, carets.Length - 1);
+                var to = Mathf.Min(link.End - 1, carets.Length - 2);
+                for (var i = from; i <= to; i++)
+                {
+                    var p0 = carets[i];
+                    var p1 = carets[i + 1];
+                    var x0 = Mathf.Min(p0.x, p1.x) - 1f;
+                    var x1 = Mathf.Max(p0.x, p1.x) + 1f;
+                    var bottom = Mathf.Max(p0.y, p1.y) + 1f;
+                    if (local.x < x0 || local.x > x1 || local.y < bottom - lineH || local.y > bottom) continue;
+                    url = link.Url;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>点击链接：网页/邮件用默认浏览器打开；相对路径的本地文件在应用内或系统默认程序打开。</summary>
+        private void OpenExternalLink(string href)
+        {
+            if (string.IsNullOrWhiteSpace(href)) return;
+            var url = href.Trim();
+
+            if (url.StartsWith("#", StringComparison.Ordinal))
+            {
+                ScrollToAnchor(url.Substring(1));
+                return;
+            }
+
+            if (url.StartsWith("//", StringComparison.Ordinal))
+            {
+                url = "https:" + url;
+            }
+            else if (url.IndexOf("://", StringComparison.Ordinal) < 0 &&
+                     !url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+            {
+                // 先按相对路径找本地文件
+                var baseDir = string.IsNullOrEmpty(_currentPath) ? null : Path.GetDirectoryName(_currentPath);
+                if (!string.IsNullOrEmpty(baseDir))
+                {
+                    try
+                    {
+                        var candidate = Path.GetFullPath(Path.Combine(baseDir, Uri.UnescapeDataString(url)));
+                        if (File.Exists(candidate))
+                        {
+                            if (Document.MarkdownFileScanner.IsMarkdownFile(candidate))
+                            {
+                                OpenDocument(candidate);
+                                return;
+                            }
+
+                            Application.OpenURL(new Uri(candidate).AbsoluteUri);
+                            Notify("已打开：" + Path.GetFileName(candidate));
+                            return;
+                        }
+                    }
+                    catch
+                    {
+                        // 路径解析失败按网址处理
+                    }
+                }
+
+                if (url.IndexOf('.') > 0 && url.IndexOf(' ') < 0) url = "https://" + url;
+            }
+
+            var isWeb = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                        url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                        url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+            if (!isWeb)
+            {
+                Notify("不支持的链接：" + url);
+                return;
+            }
+
+            try
+            {
+                Application.OpenURL(url);
+                SecureLog.Info("[Link] 已在浏览器打开: " + url);
+                Notify("已在浏览器打开：" + url);
+            }
+            catch (Exception e)
+            {
+                SecureLog.Warn("[Link] 打开链接失败: " + url + " / " + e.Message);
+                Notify("无法打开链接：" + url);
+            }
         }
 
         /// <summary>指针是否落在代码块的复制按钮里（含按钮内部的图标/文字）。</summary>

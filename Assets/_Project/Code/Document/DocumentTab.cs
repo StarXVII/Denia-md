@@ -21,6 +21,12 @@ namespace DeniaMd.Document
         public IDocumentSource Source;
 
         /// <summary>
+        /// epub 解包后的图片目录。非空时预览以它为 BaseDirectory 解析相对路径；
+        /// 普通文档为 null（用文件所在目录）。
+        /// </summary>
+        public string AssetDirectory;
+
+        /// <summary>
         /// 载入 / 保存那一刻的磁盘指纹（mtime + 长度）。
         /// watcher 偶发丢事件（macOS FSEvents、Linux inotify 上限），窗口获焦时用它兜底。
         /// </summary>
