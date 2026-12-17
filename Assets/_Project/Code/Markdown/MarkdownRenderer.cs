@@ -538,6 +538,9 @@ namespace DeniaMd.Markdown
         }
 
         /// <summary>把纹理铺进占位框，并按宽高比定高（宽度跟容器走）。</summary>
+        /// <summary>图片最大高度。默认 520；整页翻页时由壳层按视口高度调小。</summary>
+        public static float MaxImageHeight = 520f;
+
         private static void ApplyImage(VisualElement box, Texture2D texture)
         {
             box.style.backgroundColor = Color.clear;
@@ -549,8 +552,9 @@ namespace DeniaMd.Markdown
             var aspect = (float)texture.width / texture.height;
 
             // 竖图按宽度铺会高到占满整屏（560x728 的图在 820 宽下就是 1066px），
-            // 所以限一个最大高度，超了就按比例缩窄并居中
-            const float MaxHeight = 520f;
+            // 所以限一个最大高度，超了就按比例缩窄并居中。
+            // 整页翻页模式下壳层会把它压到「一页装得下」，保证图片不被切页。
+            var maxHeight = MaxImageHeight;
 
             void Fit()
             {
@@ -560,9 +564,9 @@ namespace DeniaMd.Markdown
 
                 var width = avail;
                 var height = width / aspect;
-                if (height > MaxHeight)
+                if (height > maxHeight)
                 {
-                    height = MaxHeight;
+                    height = maxHeight;
                     width = height * aspect;
                 }
 

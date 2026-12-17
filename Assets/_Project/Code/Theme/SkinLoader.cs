@@ -14,6 +14,9 @@ namespace DeniaMd.Theme
         public string FilePath;
         public bool Builtin;
 
+        /// <summary>皮肤贴图所在目录（压缩包皮肤解出的目录）；为 null 时走内置 Resources/Skins。</summary>
+        public string AssetDir;
+
         public override string ToString() => $"{Name} ({Id}){(Builtin ? " [内置]" : "")}";
     }
 
@@ -56,6 +59,13 @@ namespace DeniaMd.Theme
             {
                 var src = Describe(file, false);
                 if (src != null) map[src.Id] = src;   // 用户覆盖内置
+            }
+
+            // 压缩包皮肤：<UserDir>/<id>/skin.json + 图片，同样用户覆盖内置
+            foreach (var dir in EnumerateSkinDirs(UserDir))
+            {
+                var src = DescribeDir(dir);
+                if (src != null) map[src.Id] = src;
             }
 
             var list = new List<SkinSource>(map.Values);
@@ -139,6 +149,66 @@ namespace DeniaMd.Theme
             catch { yield break; }
 
             foreach (var f in files) yield return f;
+        }
+
+        private static IEnumerable<string> EnumerateSkinDirs(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) yield break;
+
+            string[] dirs;
+            try { dirs = Directory.GetDirectories(dir); }
+            catch { yield break; }
+
+            foreach (var d in dirs)
+            {
+                var name = Path.GetFileName(d);
+                if (string.IsNullOrEmpty(name) || name.StartsWith(".", StringComparison.Ordinal)) continue;
+                yield return d;
+            }
+        }
+
+        private static SkinSource DescribeDir(string dir)
+        {
+            try
+            {
+                var manifestPath = Path.Combine(dir, "skin.json");
+                if (!File.Exists(manifestPath))
+                {
+                    manifestPath = null;
+                    foreach (var file in Enumerate(dir))
+                    {
+                        if (!LooksLikeManifest(File.ReadAllText(file))) continue;
+                        manifestPath = file;
+                        break;
+                    }
+                    if (manifestPath == null) return null;
+                }
+
+                var manifest = SkinManifest.FromJson(File.ReadAllText(manifestPath));
+                var id = string.IsNullOrEmpty(manifest.meta.id)
+                    ? Path.GetFileName(dir)
+                    : manifest.meta.id;
+
+                return new SkinSource
+                {
+                    Id = id,
+                    Name = string.IsNullOrEmpty(manifest.meta.name) ? id : manifest.meta.name,
+                    FilePath = manifestPath,
+                    AssetDir = dir,
+                    Builtin = false,
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        internal static bool LooksLikeManifest(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return false;
+            return json.IndexOf("\"meta\"", StringComparison.Ordinal) >= 0 &&
+                   json.IndexOf("\"palette\"", StringComparison.Ordinal) >= 0;
         }
 
         private static SkinSource Describe(string file, bool builtin)

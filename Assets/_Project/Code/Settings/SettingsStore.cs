@@ -35,6 +35,9 @@ namespace DeniaMd.Settings
 
         /// <summary>Tab 键插入的空格数。</summary>
         public int tabWidth = 4;
+
+        /// <summary>阅读区滚轮行为：scroll（自由滚动）/ page（整页翻页）。</summary>
+        public string pageMode = "scroll";
     }
 
     /// <summary>文件页偏好：启动行为、最近条数、默认编码。</summary>
@@ -54,6 +57,29 @@ namespace DeniaMd.Settings
         public string defaultEncoding = "auto";
     }
 
+    /// <summary>外观偏好：皮肤、自定义底图、字号、动效。</summary>
+    [Serializable]
+    public sealed class AppearanceSettings
+    {
+        /// <summary>当前皮肤 id；空表示默认皮肤。</summary>
+        public string skinId = "";
+
+        /// <summary>主视觉封套底图，相对配置目录的路径（如 <c>assets/hero.png</c>）。空表示跟随皮肤。</summary>
+        public string heroFile = "";
+
+        /// <summary>窗格底图，相对配置目录的路径。空表示跟随皮肤。</summary>
+        public string windowBgFile = "";
+
+        /// <summary>正文区装饰图，相对配置目录的路径。空表示跟随皮肤。</summary>
+        public string paneDecoFile = "";
+
+        /// <summary>正文字号百分比（80–150）。</summary>
+        public int fontSize = 100;
+
+        /// <summary>减少动效：关掉过渡动画。</summary>
+        public bool reduceMotion = false;
+    }
+
     /// <summary>设置根对象。带 version 方便以后迁移。</summary>
     [Serializable]
     public sealed class AppSettings
@@ -62,6 +88,7 @@ namespace DeniaMd.Settings
         public UserProfile profile = new UserProfile();
         public EditorSettings editor = new EditorSettings();
         public FileSettings file = new FileSettings();
+        public AppearanceSettings appearance = new AppearanceSettings();
     }
 
     /// <summary>
@@ -79,6 +106,9 @@ namespace DeniaMd.Settings
 
         /// <summary>头像入库后的最大边长。再大就是白吃显存。</summary>
         private const int MaxAvatarSize = 512;
+
+        /// <summary>封面图入库后的最大边长（封套宽 820 UI，高分屏下留足余量）。</summary>
+        private const int MaxHeroSize = 1600;
 
         private readonly string _configDir;
         private readonly string _path;
@@ -116,6 +146,7 @@ namespace DeniaMd.Settings
                 Current.profile ??= new UserProfile();
                 Current.editor ??= new EditorSettings();
                 Current.file ??= new FileSettings();
+                Current.appearance ??= new AppearanceSettings();
                 return true;
             }
             catch (Exception e)
@@ -224,6 +255,98 @@ namespace DeniaMd.Settings
             }
         }
 
+        /// <summary>封面图入库：复制到配置目录并统一成 PNG，超出上限等比缩小，返回相对路径。</summary>
+        public string ImportHeroImage(string sourcePath) => ImportImage(sourcePath, "hero.png", "封面图");
+
+        /// <summary>窗格底图入库。</summary>
+        public string ImportWindowBgImage(string sourcePath) => ImportImage(sourcePath, "window_bg.png", "背景图");
+
+        /// <summary>正文区装饰图入库。</summary>
+        public string ImportPaneDecoImage(string sourcePath) => ImportImage(sourcePath, "pane_deco.png", "装饰图");
+
+        private string ImportImage(string sourcePath, string fileName, string label)
+        {
+            if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath)) return null;
+
+            try
+            {
+                var bytes = File.ReadAllBytes(sourcePath);
+                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (!texture.LoadImage(bytes))
+                {
+                    Release(texture);
+                    SecureLog.Warn($"[Settings] {label}不是可识别的图片: " + sourcePath);
+                    return null;
+                }
+
+                if (texture.width > MaxHeroSize || texture.height > MaxHeroSize)
+                {
+                    var scale = MaxHeroSize / (float)Mathf.Max(texture.width, texture.height);
+                    var w = Mathf.Max(1, Mathf.RoundToInt(texture.width * scale));
+                    var h = Mathf.Max(1, Mathf.RoundToInt(texture.height * scale));
+                    texture = Resize(texture, w, h);
+                }
+
+                var width = texture.width;
+                var height = texture.height;
+                var dir = Path.Combine(_configDir, AssetFolder);
+                Directory.CreateDirectory(dir);
+
+                var relative = Path.Combine(AssetFolder, fileName).Replace('\\', '/');
+                var target = Path.Combine(_configDir, relative);
+
+                File.WriteAllBytes(target, texture.EncodeToPNG());
+                Release(texture);
+
+                SecureLog.Info($"[Settings] {label}已入库 {width}x{height} → {relative}");
+                return relative;
+            }
+            catch (Exception e)
+            {
+                SecureLog.Error($"[Settings] 导入{label}失败", e);
+                return null;
+            }
+        }
+
+        /// <summary>读自定义封面图；没有或文件缺失返回 null（调用方回退到皮肤自带的）。</summary>
+        public Texture2D LoadHeroTexture() => LoadStoredTexture(Current?.appearance?.heroFile, "封面图");
+
+        /// <summary>读自定义窗格底图。</summary>
+        public Texture2D LoadWindowBgTexture() => LoadStoredTexture(Current?.appearance?.windowBgFile, "背景图");
+
+        /// <summary>读自定义正文区装饰图。</summary>
+        public Texture2D LoadPaneDecoTexture() => LoadStoredTexture(Current?.appearance?.paneDecoFile, "装饰图");
+
+        private Texture2D LoadStoredTexture(string relative, string label)
+        {
+            if (string.IsNullOrEmpty(relative)) return null;
+
+            try
+            {
+                var full = Path.Combine(_configDir, relative);
+                if (!File.Exists(full)) return null;
+
+                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (texture.LoadImage(File.ReadAllBytes(full))) return texture;
+
+                Release(texture);
+                return null;
+            }
+            catch (Exception e)
+            {
+                SecureLog.Warn($"[Settings] 读{label}失败: " + e.Message);
+                return null;
+            }
+        }
+
+        /// <summary>运行期用 Destroy，编辑模式（EditMode 测试）必须用 DestroyImmediate。</summary>
+        private static void Release(Texture2D texture)
+        {
+            if (texture == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(texture);
+            else UnityEngine.Object.DestroyImmediate(texture);
+        }
+
         private static Texture2D Resize(Texture2D source, int width, int height)
         {
             var rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32);
@@ -238,7 +361,7 @@ namespace DeniaMd.Settings
 
             RenderTexture.active = previous;
             RenderTexture.ReleaseTemporary(rt);
-            UnityEngine.Object.Destroy(source);
+            Release(source);
 
             return result;
         }

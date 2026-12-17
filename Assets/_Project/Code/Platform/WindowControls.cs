@@ -113,6 +113,14 @@ namespace DeniaMd.Platform
             if (hwnd != IntPtr.Zero) ShowWindow(hwnd, SwMinimize);
         }
 
+        /// <summary>立即隐藏窗口（关闭动画收尾用：先隐藏再退出，避免空窗口残留）。</summary>
+        public static void Hide()
+        {
+            if (!Available) return;
+            var hwnd = Hwnd();
+            if (hwnd != IntPtr.Zero) ShowWindow(hwnd, 0);
+        }
+
         public static void ToggleMaximize()
         {
             if (!Available) return;

@@ -41,13 +41,19 @@ namespace DeniaMd.Theme
             CurrentSkinId = string.IsNullOrEmpty(skinId) ? SkinLoader.DefaultSkinId : skinId;
 
             Manifest = SkinLoader.Load(CurrentSkinId);
-            Tokens = SkinTokens.FromManifest(Manifest, _fonts, _textures);
+            var source = SkinLoader.Find(CurrentSkinId);
+
+            // 压缩包皮肤自带贴图目录：先查目录再回退内置 Resources/Skins
+            var resolver = _textures;
+            if (source != null && !string.IsNullOrEmpty(source.AssetDir))
+                resolver = new SkinTextureResolver(source.AssetDir, _textures ?? ResourcesTextureResolver.Instance);
+
+            Tokens = SkinTokens.FromManifest(Manifest, _fonts, resolver);
 
             if (Tokens.Warnings.Length > 0)
                 foreach (var w in Tokens.Warnings)
                     SecureLog.Warn("[Theme] " + w);
 
-            var source = SkinLoader.Find(CurrentSkinId);
             _watchedPath = source?.FilePath;
             _lastWriteUtc = GetWriteTime(_watchedPath);
 
