@@ -1,0 +1,73 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>DeniaMd</AssemblyName>
+    <RootNamespace>DeniaMd.Net</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>CS0169;CS0414;CS0649;CS8632;CA1416</NoWarn>
+    <EnableDefaultApplicationDefinition>true</EnableDefaultApplicationDefinition>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Markdig">
+      <HintPath>..\..\Assets\_Project\Plugins\Markdig.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <!-- 直接复用 Unity 工程里与引擎无关（或仅需极薄 shim）的源码 -->
+  <ItemGroup>
+    <Compile Include="..\..\Assets\_Project\Code\Core\AppInfo.cs" Link="Shared\Core\AppInfo.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Core\IStoragePaths.cs" Link="Shared\Core\IStoragePaths.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Core\PerfProbe.cs" Link="Shared\Core\PerfProbe.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Core\Redactor.cs" Link="Shared\Core\Redactor.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Core\SecureLog.cs" Link="Shared\Core\SecureLog.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Core\Services.cs" Link="Shared\Core\Services.cs" />
+
+    <Compile Include="..\..\Assets\_Project\Code\Platform\IPlatformInfo.cs" Link="Shared\Platform\IPlatformInfo.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\RuntimePlatformInfo.cs" Link="Shared\Platform\RuntimePlatformInfo.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\StoragePaths.cs" Link="Shared\Platform\StoragePaths.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\FileAssociation.cs" Link="Shared\Platform\FileAssociation.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\IDocumentSource.cs" Link="Shared\Platform\IDocumentSource.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\FileDocumentSource.cs" Link="Shared\Platform\FileDocumentSource.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\IFilePicker.cs" Link="Shared\Platform\IFilePicker.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\WindowsFilePicker.cs" Link="Shared\Platform\WindowsFilePicker.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\SingleInstance.cs" Link="Shared\Platform\SingleInstance.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Platform\FileDrop.cs" Link="Shared\Platform\FileDrop.cs" />
+
+    <Compile Include="..\..\Assets\_Project\Code\Document\*.cs" Link="Shared\Document\%(Filename)%(Extension)" />
+
+    <Compile Include="..\..\Assets\_Project\Code\Settings\SettingsStore.cs" Link="Shared\Settings\SettingsStore.cs" />
+
+    <Compile Include="..\..\Assets\_Project\Code\Theme\ColorUtil.cs" Link="Shared\Theme\ColorUtil.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Theme\SkinManifest.cs" Link="Shared\Theme\SkinManifest.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Theme\SkinLoader.cs" Link="Shared\Theme\SkinLoader.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Theme\SkinTokens.cs" Link="Shared\Theme\SkinTokens.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Theme\SkinPackage.cs" Link="Shared\Theme\SkinPackage.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Theme\ThemeService.cs" Link="Shared\Theme\ThemeService.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Theme\SkinValidator.cs" Link="Shared\Theme\SkinValidator.cs" />
+
+    <Compile Include="..\..\Assets\_Project\Code\Markdown\MarkdownOutlineNode.cs" Link="Shared\Markdown\MarkdownOutlineNode.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Markdown\MarkdownService.cs" Link="Shared\Markdown\MarkdownService.cs" />
+    <Compile Include="..\..\Assets\_Project\Code\Markdown\CodeHighlighter.cs" Link="Shared\Markdown\CodeHighlighter.cs" />
+
+    <Compile Include="..\..\Assets\_Project\Code\EditorUI\FindMatcher.cs" Link="Shared\EditorUI\FindMatcher.cs" />
+  </ItemGroup>
+
+  <!-- 美术素材与内置皮肤原样带入输出目录 -->
+  <ItemGroup>
+    <Content Include="..\..\Assets\_Project\Resources\**\*" Exclude="..\..\Assets\_Project\Resources\**\*.meta"
+             Link="Resources\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Assets\StreamingAssets\**\*" Exclude="..\..\Assets\StreamingAssets\**\*.meta"
+             Link="StreamingAssets\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

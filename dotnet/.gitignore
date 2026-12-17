@@ -1,0 +1,5 @@
+bin/
+obj/
+*.user
+!DeniaMd.Net/DeniaMd.Net.csproj
+!DeniaMd.Net.slnx
