@@ -1233,10 +1233,6 @@ namespace DeniaMd.Shell
             var sep = new VisualElement { pickingMode = PickingMode.Ignore };
             sep.style.height = 3;
             sep.style.marginTop = 4;
-            // 面板 9-slice 边框 34px 比内容内边距 28px 宽，虚线撑满内容宽度会压到边框上；
-            // 小窗口下 UI 缩放只有 0.5~0.6，边距太小仍会显得贴着边框，留足 20
-            sep.style.marginLeft = 20;
-            sep.style.marginRight = 20;
             Ui.SetBackground(sep, SettingsArt + "panel_separator_dashed", stretch: true);
             bar.Add(sep);
 
