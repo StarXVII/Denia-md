@@ -1015,8 +1015,9 @@ namespace DeniaMd.Shell
             panel.style.height = 640;
             panel.style.paddingTop = 24;
             panel.style.paddingBottom = 30;
-            panel.style.paddingLeft = 28;
-            panel.style.paddingRight = 28;
+            // 9-slice 边框切片 34px，左右内边距必须大于它，否则卡片/虚线会压到边框内沿
+            panel.style.paddingLeft = 36;
+            panel.style.paddingRight = 36;
             Ui.SetSlicedBackground(panel, SettingsArt + "panel_settings", 34, 34, 34, 34);
             panel.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
 
