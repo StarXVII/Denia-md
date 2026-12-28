@@ -5,6 +5,7 @@ using DeniaMd.Core;
 using DeniaMd.Theme;
 using Markdig;
 using Markdig.Extensions.Tables;
+using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using UnityEngine;
@@ -28,6 +29,12 @@ namespace DeniaMd.Markdown
         /// 为 null 时不画按钮 —— 渲染器不碰剪贴板，落点交给宿主（也方便测试时不加按钮）。
         /// </summary>
         public Action<string> CopyCode;
+
+        /// <summary>
+        /// 任务清单勾选回调：传 <c>[ ]</c>/<c>[x]</c> 标记在原文里的范围与当前是否勾选。
+        /// 为 null 时不画复选框（测试用）。
+        /// </summary>
+        public Action<int, int, bool> ToggleTask;
 
         /// <summary>
         /// 首屏同步渲染的块数上限，其余分帧补齐。
@@ -833,7 +840,12 @@ namespace DeniaMd.Markdown
                         row.style.flexDirection = FlexDirection.Row;
                         row.style.marginBottom = 1;
 
-                        if (list.IsOrdered)
+                        var task = FindTaskList(p.Inline);
+                        if (task != null)
+                        {
+                            row.Add(BuildTaskCheckbox(task));
+                        }
+                        else if (list.IsOrdered)
                         {
                             var num = new Label(index + ".");
                             num.AddToClassList("mm-md-li__num");
@@ -1041,6 +1053,71 @@ namespace DeniaMd.Markdown
         }
 
         /// <summary>代码块右上角的「复制」小按钮：常驻半透明，指针上来变实，点一下把原文放进剪贴板。</summary>
+        /// <summary>段落行首是否是任务清单标记（<c>[ ]</c> / <c>[x]</c>）。</summary>
+        private static TaskList FindTaskList(ContainerInline container)
+        {
+            if (container == null) return null;
+            foreach (var inline in container)
+                return inline as TaskList;   // 只认段首那个
+            return null;
+        }
+
+        /// <summary>任务清单复选框：未勾选是空心方框，勾选后填色并画勾。</summary>
+        private VisualElement BuildTaskCheckbox(TaskList task)
+        {
+            var checkedNow = task.Checked;
+
+            var box = new VisualElement { name = "mm-md-task", pickingMode = PickingMode.Position };
+            box.style.width = 16;
+            box.style.height = 16;
+            box.style.flexShrink = 0;
+            box.style.marginTop = 4;
+            box.style.marginRight = 9;
+            box.style.borderTopLeftRadius = 4;
+            box.style.borderTopRightRadius = 4;
+            box.style.borderBottomLeftRadius = 4;
+            box.style.borderBottomRightRadius = 4;
+            box.style.borderTopWidth = 1.5f;
+            box.style.borderBottomWidth = 1.5f;
+            box.style.borderLeftWidth = 1.5f;
+            box.style.borderRightWidth = 1.5f;
+            box.style.alignItems = Align.Center;
+            box.style.justifyContent = Justify.Center;
+            box.tooltip = checkedNow ? "取消完成" : "标记为已完成";
+
+            var lineColor = checkedNow ? _t.Accent : ColorUtil.WithAlpha(_t.InkDark, 0.55f);
+            box.style.borderTopColor = lineColor;
+            box.style.borderBottomColor = lineColor;
+            box.style.borderLeftColor = lineColor;
+            box.style.borderRightColor = lineColor;
+            box.style.backgroundColor = checkedNow ? _t.Accent : Color.clear;
+
+            if (checkedNow)
+            {
+                // 用两条边旋转 45° 画勾，不依赖字体里有没有 ✓ 字形
+                var tick = new VisualElement { pickingMode = PickingMode.Ignore };
+                tick.style.width = 4;
+                tick.style.height = 8;
+                tick.style.borderRightWidth = 2;
+                tick.style.borderBottomWidth = 2;
+                tick.style.borderRightColor = Color.white;
+                tick.style.borderBottomColor = Color.white;
+                tick.style.rotate = new Rotate(45f);
+                tick.style.marginTop = -2;
+                box.Add(tick);
+            }
+
+            // 按下就拦掉：预览区自绘选区在 TrickleDown 起手，别让它把这当成拖选
+            box.RegisterCallback<PointerDownEvent>(evt => evt.StopPropagation());
+            box.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+                _options?.ToggleTask?.Invoke(task.Span.Start, task.Span.End, checkedNow);
+            });
+
+            return box;
+        }
+
         private VisualElement BuildCopyButton(string codeText)
         {
             var button = new VisualElement { name = "mm-md-pre-copy", pickingMode = PickingMode.Position };

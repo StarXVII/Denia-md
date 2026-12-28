@@ -99,6 +99,7 @@ namespace DeniaMd.Shell
                 RunCloseConfirm(shell);
                 RunOpenSettings(shell);
                 RunPaging(shell);
+                RunToggleTask(shell);
                 RunOpenZoom(shell);
                 RunNameInput(shell);
                 ApplyStartupZoom(shell);
@@ -418,6 +419,27 @@ namespace DeniaMd.Shell
                 {
                     if (!string.Equals(a, "-denia-input", StringComparison.OrdinalIgnoreCase)) continue;
                     shell.DebugOpenNameInput();
+                    return;
+                }
+            }
+            catch
+            {
+                // 调试参数异常不影响启动
+            }
+        }
+
+        /// <summary>调试用：<c>-denia-toggle-task=N</c> 点击第 N 个任务复选框。</summary>
+        private static void RunToggleTask(AppShell shell)
+        {
+            try
+            {
+                foreach (var a in Environment.GetCommandLineArgs())
+                {
+                    if (!a.StartsWith("-denia-toggle-task", StringComparison.OrdinalIgnoreCase)) continue;
+                    var index = 0;
+                    var eq = a.IndexOf('=');
+                    if (eq > 0) int.TryParse(a.Substring(eq + 1), out index);
+                    shell.DebugToggleTask(index);
                     return;
                 }
             }

@@ -314,6 +314,7 @@ namespace DeniaMd.Shell
         {
             if (!_midScrollActive) return;
             _midScrollActive = false;
+            SetFastFlipActive(false);
             _midScrollTick?.Pause();
             _midScrollTick = null;
             if (_root.HasPointerCapture(_midScrollPointerId))
@@ -327,13 +328,22 @@ namespace DeniaMd.Shell
 
             var sv = _midScrollView;
             var max = MiddleScrollMax(sv);
-            if (max <= 0.5f) return;
+            if (max <= 0.5f)
+            {
+                SetFastFlipActive(false);
+                return;
+            }
 
             // 离按下点越远滚得越快，速度封顶
             var dy = _midScrollPointerY - _midScrollStartY;
             var abs = Mathf.Abs(dy);
-            if (abs <= MiddleScrollDeadZone) return;
+            if (abs <= MiddleScrollDeadZone)
+            {
+                SetFastFlipActive(false);
+                return;
+            }
 
+            SetFastFlipActive(true);
             var speed = Mathf.Min((abs - MiddleScrollDeadZone) * MiddleScrollGain, MiddleScrollMaxSpeed);
             var dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             var y = Mathf.Clamp(sv.scrollOffset.y + Mathf.Sign(dy) * speed * dt, 0f, max);
@@ -414,6 +424,12 @@ namespace DeniaMd.Shell
         public void Build()
         {
             StopMiddleScroll();
+            StopStickerWave();
+            StopStickerFaint();
+            _fastFlipActive = false;
+            _stickerClickCount = 0;
+            _stickerLastClickTime = -999f;
+            _stickerEl = null;
             _root.Clear();
             _root.AddToClassList("mm-root");
             _root.style.flexDirection = FlexDirection.Column;
@@ -451,6 +467,7 @@ namespace DeniaMd.Shell
             BuildStatusBar();
 
             SkinBinder.Bind(_root, T);
+            ApplyStickerIdle();
             ApplyWindowBackgroundOverride();
             _findBar?.Bind(T.BgCover, ColorUtil.WithAlpha(T.InkDark, 0.82f),
                 ColorUtil.WithAlpha(T.InkDark, 0.18f), T.Caption, T.StrokeHair);
@@ -969,6 +986,27 @@ namespace DeniaMd.Shell
                     }
                     SecureLog.Info($"[Paging] 定位第 {page} 页 → offset={(_previewScroll != null ? _previewScroll.scrollOffset.y : -1f):F0}");
                 }).ExecuteLater(80);
+            }).ExecuteLater(900);
+        }
+
+        /// <summary>调试用：点击第 N 个任务复选框，打印前后文本。</summary>
+        public void DebugToggleTask(int index)
+        {
+            _root.schedule.Execute(() =>
+            {
+                var boxes = _content.Query<VisualElement>(name: "mm-md-task").ToList();
+                SecureLog.Info($"[TaskDbg] 复选框数量={boxes.Count}");
+                if (index < 0 || index >= boxes.Count) return;
+
+                SecureLog.Info("[TaskDbg] 点击前: " + (_currentText ?? string.Empty).Replace("\n", " | "));
+                using (var evt = new ClickEvent())
+                {
+                    evt.target = boxes[index];
+                    boxes[index].SendEvent(evt);
+                }
+                _root.schedule.Execute(() =>
+                    SecureLog.Info("[TaskDbg] 点击后: " + (_currentText ?? string.Empty).Replace("\n", " | ")))
+                    .ExecuteLater(120);
             }).ExecuteLater(900);
         }
 
@@ -4004,6 +4042,41 @@ namespace DeniaMd.Shell
 
         /// <summary>右栏底部的角色贴纸。</summary>
         private const float StickerWidth = 130f;
+        // 点一下贴纸后的招手逐帧动画：24fps 正向播到第 21 帧后再逆序播回第 1 帧，首尾都停在 idle 帧
+        private const float StickerWaveFps = 24f;
+        private const string StickerWaveResourcePrefix = "UI/sticker/wave_";
+        private const int StickerWaveMaxFrames = 64;
+        // 中键快速翻阅时的晕倒逐帧动画：24fps
+        // 00→67 顺序进场，随后在 50..67 往返循环；停止翻阅后播到 67 尾帧，再继续顺序播到最后一帧收尾结束
+        private const float StickerFaintFps = 24f;
+        private const string StickerFaintResourcePrefix = "UI/sticker/faint_";
+        private const int StickerFaintMaxFrames = 256;
+        private const int StickerFaintLoopStart = 50;
+        private const int StickerFaintLoopEnd = 67;
+        // 连续点击贴纸达到次数（每次间隔不超过窗口）也会触发晕倒，直接 00→131 完整播一遍
+        private const int StickerFaintClickCount = 5;
+        private const float StickerClickChainWindow = 1f;
+
+        private enum StickerFaintState { Off, Intro, Loop, Outro }
+
+        private VisualElement _stickerEl;
+        private Texture2D _stickerIdleTexture;
+        private bool _stickerIdleResolved;
+        private Texture2D[] _stickerWaveFrames;
+        private int _stickerWaveFrame;
+        private bool _stickerWaveReversing;
+        private float _stickerWaveElapsed;
+        private IVisualElementScheduledItem _stickerWaveTick;
+        private int _stickerClickCount;
+        private float _stickerLastClickTime = -999f;
+        private Texture2D[] _stickerFaintFrames;
+        private StickerFaintState _stickerFaintState = StickerFaintState.Off;
+        private int _stickerFaintFrame;
+        private int _stickerFaintDir = 1;
+        private float _stickerFaintElapsed;
+        private bool _stickerFaintStopRequested;
+        private IVisualElementScheduledItem _stickerFaintTick;
+        private bool _fastFlipActive;
 
         private VisualElement BuildSticker()
         {
@@ -4012,19 +4085,360 @@ namespace DeniaMd.Shell
             wrap.style.paddingBottom = T.SpacingS;
             wrap.style.flexShrink = 0;
 
-            if (T.Sticker != null)
+            // 未点击时直接用招手序列的第 1 帧：和动画帧同一张画布、同一个构图，切换时不会跳尺寸
+            var idle = StickerIdleTexture() ?? T.Sticker;
+            if (idle != null)
             {
                 var sticker = new VisualElement();
                 sticker.AddToClassList("mm-sticker");
+                sticker.AddToClassList("mm-clickable");
                 sticker.style.width = StickerWidth;
                 // 高度按贴图实际比例算：换一张立绘不用再回来改数字，也不会被 Contain 磨出上下空白
-                sticker.style.height = StickerWidth * T.Sticker.height /
-                                       Mathf.Max(1f, T.Sticker.width);
+                sticker.style.height = StickerWidth * idle.height / Mathf.Max(1f, idle.width);
+                sticker.RegisterCallback<ClickEvent>(evt =>
+                {
+                    evt.StopPropagation();
+                    OnStickerClicked();
+                });
+                _stickerEl = sticker;
                 wrap.Add(sticker);
             }
 
             // 「Denia v4.0」椭圆形铭牌已去掉：贴纸就是一张立绘，不再挂字
             return wrap;
+        }
+
+        /// <summary>静止立绘只读第 1 帧；其余帧等用户点击后再加载，避免拖慢启动。</summary>
+        private Texture2D StickerIdleTexture()
+        {
+            if (_stickerIdleResolved) return _stickerIdleTexture;
+            _stickerIdleResolved = true;
+            _stickerIdleTexture = Resources.Load<Texture2D>(StickerWaveResourcePrefix + "01");
+            return _stickerIdleTexture;
+        }
+
+        /// <summary>SkinBinder 会先把皮肤贴纸写进 backgroundImage，这里替换成招手序列的 idle 帧。</summary>
+        private void ApplyStickerIdle()
+        {
+            if (_stickerEl == null) return;
+            var idle = StickerIdleTexture() ?? T.Sticker;
+            if (idle != null)
+                _stickerEl.style.backgroundImage = new StyleBackground(Background.FromTexture2D(idle));
+        }
+
+        /// <summary>点击贴纸：连点达到次数触发完整晕倒动画，否则播放招手动画。</summary>
+        private void OnStickerClicked()
+        {
+            if (_stickerEl == null || ReduceMotion) return;
+            if (_stickerFaintState != StickerFaintState.Off) return;  // 晕倒动画优先，期间不计数
+
+            var now = Time.unscaledTime;
+            _stickerClickCount = now - _stickerLastClickTime <= StickerClickChainWindow
+                ? _stickerClickCount + 1
+                : 1;
+            _stickerLastClickTime = now;
+
+            if (_stickerClickCount >= StickerFaintClickCount)
+            {
+                _stickerClickCount = 0;
+                _stickerLastClickTime = -999f;
+                PlayStickerFaintOnce();
+                return;
+            }
+
+            PlayStickerWave();
+        }
+
+        /// <summary>连点触发：不循环，直接 00→131 完整播一遍后恢复静止立绘。</summary>
+        private void PlayStickerFaintOnce()
+        {
+            if (_stickerEl == null || ReduceMotion) return;
+            if (_stickerFaintState != StickerFaintState.Off) return;
+            StartStickerFaint(stopRequested: true);
+        }
+
+        /// <summary>点击贴纸：以 24fps 正向播到最后一帧，再逆序播回第 1 帧（idle）。</summary>
+        private void PlayStickerWave()
+        {
+            if (_stickerEl == null || ReduceMotion) return;
+            if (_stickerFaintState != StickerFaintState.Off) return;  // 晕倒动画优先
+
+            var frames = EnsureStickerWaveFrames();
+            if (frames.Length == 0) return;
+
+            _stickerWaveFrame = 0;
+            _stickerWaveReversing = false;
+            _stickerWaveElapsed = 0f;
+            ApplyStickerFrame(frames[0]);
+
+            if (_stickerWaveTick == null)
+                _stickerWaveTick = _root.schedule.Execute(StickerWaveTick).Every(16);
+            else
+                _stickerWaveTick.Resume();
+        }
+
+        /// <summary>第一次点击时才加载整套动画帧，第 1 帧复用启动时已读的 idle 贴图。</summary>
+        private Texture2D[] EnsureStickerWaveFrames()
+        {
+            if (_stickerWaveFrames != null) return _stickerWaveFrames;
+
+            var idle = StickerIdleTexture();
+            if (idle == null)
+            {
+                _stickerWaveFrames = Array.Empty<Texture2D>();
+                return _stickerWaveFrames;
+            }
+
+            // 按编号连续探测，之后增删帧只需要改资源文件，不用回来改常量
+            var frames = new List<Texture2D> { idle };
+            for (var i = 2; i <= StickerWaveMaxFrames; i++)
+            {
+                var tex = Resources.Load<Texture2D>(StickerWaveResourcePrefix + i.ToString("00"));
+                if (tex == null) break;
+                frames.Add(tex);
+            }
+
+            _stickerWaveFrames = frames.ToArray();
+            return _stickerWaveFrames;
+        }
+
+        private void StickerWaveTick()
+        {
+            if (_stickerEl == null || _stickerWaveFrames == null || _stickerWaveFrames.Length == 0)
+            {
+                StopStickerWave();
+                return;
+            }
+
+            var frameTime = 1f / StickerWaveFps;
+            var dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            _stickerWaveElapsed += dt;
+            while (_stickerWaveElapsed >= frameTime)
+            {
+                _stickerWaveElapsed -= frameTime;
+                if (!_stickerWaveReversing)
+                {
+                    _stickerWaveFrame++;
+                    if (_stickerWaveFrame >= _stickerWaveFrames.Length)
+                    {
+                        // 正向播到最后一帧后折返：从第 21 帧开始逆序往回播
+                        _stickerWaveReversing = true;
+                        _stickerWaveFrame = _stickerWaveFrames.Length - 1;
+                    }
+                }
+                else
+                {
+                    _stickerWaveFrame--;
+                    if (_stickerWaveFrame < 0)
+                    {
+                        StopStickerWave();
+                        return;
+                    }
+                }
+                ApplyStickerFrame(_stickerWaveFrames[_stickerWaveFrame]);
+            }
+        }
+
+        private void ApplyStickerFrame(Texture2D frame)
+        {
+            if (_stickerEl == null || frame == null) return;
+            _stickerEl.style.backgroundImage = new StyleBackground(Background.FromTexture2D(frame));
+        }
+
+        private void StopStickerWave()
+        {
+            _stickerWaveTick?.Pause();
+            _stickerWaveFrame = 0;
+            _stickerWaveReversing = false;
+            _stickerWaveElapsed = 0f;
+            ApplyStickerIdle();
+        }
+
+        // ---- 中键快速翻阅触发的晕倒动画 ----
+
+        /// <summary>中键快速翻阅的开关信号：开始翻阅时触发晕倒动画，停止后让动画收尾播完。</summary>
+        private void SetFastFlipActive(bool active)
+        {
+            if (_fastFlipActive == active) return;
+            _fastFlipActive = active;
+
+            if (active)
+            {
+                OnFastFlipStarted();
+            }
+            else if (_stickerFaintState != StickerFaintState.Off)
+            {
+                _stickerFaintStopRequested = true;
+            }
+        }
+
+        private void OnFastFlipStarted()
+        {
+            if (_stickerEl == null || ReduceMotion) return;
+
+            if (_stickerFaintState == StickerFaintState.Off)
+            {
+                StartStickerFaint();
+            }
+            else
+            {
+                // 收尾途中再次快速翻阅：收尾播完后会自动从 00 重新进场（见 AdvanceStickerFaint）
+                _stickerFaintStopRequested = false;
+            }
+        }
+
+        private void StartStickerFaint(bool stopRequested = false)
+        {
+            var frames = EnsureStickerFaintFrames();
+            if (frames.Length == 0) return;
+
+            StopStickerWave();  // 招手动画让位
+            _stickerFaintState = StickerFaintState.Intro;
+            _stickerFaintStopRequested = stopRequested;
+            _stickerFaintDir = 1;
+            _stickerFaintFrame = 0;
+            _stickerFaintElapsed = 0f;
+            ApplyStickerFrame(frames[0]);
+
+            if (_stickerFaintTick == null)
+                _stickerFaintTick = _root.schedule.Execute(StickerFaintTick).Every(16);
+            else
+                _stickerFaintTick.Resume();
+        }
+
+        /// <summary>第一次触发时才加载整套晕倒帧，不在启动时预载。</summary>
+        private Texture2D[] EnsureStickerFaintFrames()
+        {
+            if (_stickerFaintFrames != null) return _stickerFaintFrames;
+
+            var frames = new List<Texture2D>();
+            for (var i = 1; i <= StickerFaintMaxFrames; i++)
+            {
+                var tex = Resources.Load<Texture2D>(StickerFaintResourcePrefix + i.ToString("00"));
+                if (tex == null) break;
+                frames.Add(tex);
+            }
+
+            _stickerFaintFrames = frames.ToArray();
+            return _stickerFaintFrames;
+        }
+
+        private void StickerFaintTick()
+        {
+            if (_stickerEl == null || _stickerFaintState == StickerFaintState.Off ||
+                _stickerFaintFrames == null || _stickerFaintFrames.Length == 0)
+            {
+                StopStickerFaint();
+                return;
+            }
+
+            var frameTime = 1f / StickerFaintFps;
+            var dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            _stickerFaintElapsed += dt;
+            while (_stickerFaintElapsed >= frameTime)
+            {
+                _stickerFaintElapsed -= frameTime;
+                AdvanceStickerFaint();
+                if (_stickerFaintState == StickerFaintState.Off) return;
+                ApplyStickerFrame(_stickerFaintFrames[_stickerFaintFrame]);
+            }
+        }
+
+        private void AdvanceStickerFaint()
+        {
+            var last = _stickerFaintFrames.Length - 1;
+            var loopStart = Mathf.Min(StickerFaintLoopStart, last);
+            var loopEnd = Mathf.Min(StickerFaintLoopEnd, last);
+
+            switch (_stickerFaintState)
+            {
+                case StickerFaintState.Intro:
+                    if (_stickerFaintFrame >= loopEnd)
+                    {
+                        // 00→67 播完：已停止翻阅则直接收尾，否则进入 50..67 往返循环
+                        if (_stickerFaintStopRequested)
+                        {
+                            _stickerFaintState = StickerFaintState.Outro;
+                            _stickerFaintFrame = loopEnd + 1;
+                        }
+                        else
+                        {
+                            _stickerFaintState = StickerFaintState.Loop;
+                            _stickerFaintDir = -1;
+                            _stickerFaintFrame = Mathf.Max(0, loopEnd - 1);
+                        }
+                    }
+                    else
+                    {
+                        _stickerFaintFrame++;
+                    }
+                    break;
+
+                case StickerFaintState.Loop:
+                    if (_stickerFaintDir > 0)
+                    {
+                        if (_stickerFaintFrame >= loopEnd)
+                        {
+                            if (_stickerFaintStopRequested)
+                            {
+                                // 循环到 67 尾帧后继续顺序播放收尾段
+                                _stickerFaintState = StickerFaintState.Outro;
+                                _stickerFaintFrame = loopEnd + 1;
+                            }
+                            else
+                            {
+                                _stickerFaintDir = -1;
+                                _stickerFaintFrame = Mathf.Max(loopStart, loopEnd - 1);
+                            }
+                        }
+                        else
+                        {
+                            _stickerFaintFrame++;
+                        }
+                    }
+                    else
+                    {
+                        if (_stickerFaintFrame <= loopStart)
+                        {
+                            _stickerFaintDir = 1;
+                            _stickerFaintFrame = Mathf.Min(loopEnd, loopStart + 1);
+                        }
+                        else
+                        {
+                            _stickerFaintFrame--;
+                        }
+                    }
+                    break;
+
+                case StickerFaintState.Outro:
+                    // 收尾段：从 68 顺序播到最后一帧
+                    if (_stickerFaintFrame >= last)
+                    {
+                        if (_fastFlipActive)
+                        {
+                            // 收尾期间用户仍在快速翻阅：收尾播完立刻从 00 重新进场
+                            StartStickerFaint();
+                        }
+                        else
+                        {
+                            StopStickerFaint();
+                        }
+                        return;
+                    }
+                    _stickerFaintFrame++;
+                    break;
+            }
+        }
+
+        private void StopStickerFaint()
+        {
+            _stickerFaintTick?.Pause();
+            _stickerFaintState = StickerFaintState.Off;
+            _stickerFaintStopRequested = false;
+            _stickerFaintElapsed = 0f;
+            _stickerFaintFrame = 0;
+            _stickerFaintDir = 1;
+            ApplyStickerIdle();
         }
 
         private void BuildStatusBar()
@@ -4691,6 +5105,8 @@ namespace DeniaMd.Shell
                 Cache = _blockCache,
                 // 代码块右上角的「复制」：只把这一段原文放进系统剪贴板
                 CopyCode = text => GUIUtility.systemCopyBuffer = text,
+                // 任务清单勾选：直接改源文本里的 [ ] / [x]
+                ToggleTask = ToggleTask,
             })
             {
                 LineSpacingScale = EditorPrefs.lineSpacing / 1.75f,
@@ -7304,6 +7720,36 @@ namespace DeniaMd.Shell
 
             // 逐字符映射不可用（行内图片、标题裁剪等）时退到块级定位
             return Mathf.Clamp(span.Start + plainIdx, span.Start, span.End);
+        }
+
+        /// <summary>
+        /// 勾选 / 取消任务清单：把原文里那处 <c>[ ]</c> 改成 <c>[x]</c>（或反过来）。
+        /// 和 ReplaceSourceRange 同一条写入链，只是保留滚动位置，别让勾一下跳回顶部。
+        /// </summary>
+        private void ToggleTask(int start, int end, bool wasChecked)
+        {
+            var text = _currentText ?? string.Empty;
+            if (text.Length == 0) return;
+
+            // Markdig 的 TaskList span 只覆盖 "[x"（不含右括号），所以只改方括号里那个字符
+            var mark = Mathf.Clamp(start + 1, 0, text.Length - 1);
+            var c = text[mark];
+            if (c != ' ' && c != 'x' && c != 'X') return;
+
+            var replacement = wasChecked ? ' ' : 'x';
+            var updated = text.Substring(0, mark) + replacement + text.Substring(mark + 1);
+            var cursor = mark + 1;
+
+            _model.SetText(updated, cursor, coalesce: false);
+            _currentText = updated;
+            _lastDraftText = updated;
+            _lastEditUtc = DateTime.UtcNow;
+            _editor.Text = updated;
+            _editor.SetCursor(cursor);
+
+            RenderDocument(keepScroll: true);
+            UpdateTitle();
+            UpdateStatus();
         }
 
         private void ReplaceSourceRange(int start, int end, string replacement, string notify)
