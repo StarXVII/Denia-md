@@ -428,7 +428,8 @@ namespace DeniaMd.Shell
             StopStickerFaint();
             _fastFlipActive = false;
             _stickerClickCount = 0;
-            _stickerLastClickTime = -999f;
+            _stickerClickTimer?.Pause();
+            _stickerClickTimer = null;
             _stickerEl = null;
             _root.Clear();
             _root.AddToClassList("mm-root");
@@ -4056,7 +4057,9 @@ namespace DeniaMd.Shell
         private const int StickerFaintLoopEnd = 67;
         // 连续点击贴纸达到次数（每次间隔不超过窗口）也会触发晕倒，直接 00→131 完整播一遍
         private const int StickerFaintClickCount = 5;
-        private const float StickerClickChainWindow = 1f;
+
+        /// <summary>连点窗口（相邻两次点击的间隔上限，秒）：单击/不足 5 次停手超过这个时间就播一次招手。</summary>
+        private const float StickerClickChainWindow = 0.5f;
 
         private enum StickerFaintState { Off, Intro, Loop, Outro }
 
@@ -4101,7 +4104,7 @@ namespace DeniaMd.Shell
         private float _stickerWaveElapsed;
         private IVisualElementScheduledItem _stickerWaveTick;
         private int _stickerClickCount;
-        private float _stickerLastClickTime = -999f;
+        private IVisualElementScheduledItem _stickerClickTimer;
         private StickerFrame[] _stickerFaintFrames;
         private StickerFaintState _stickerFaintState = StickerFaintState.Off;
         private int _stickerFaintFrame;
@@ -4178,24 +4181,42 @@ namespace DeniaMd.Shell
         }
 
         /// <summary>点击贴纸：连点达到次数触发完整晕倒动画，否则播放招手动画。</summary>
+        /// <summary>
+        /// 点击贴纸：先攒点击再决定播什么——点满 5 次立刻播完整晕倒；没满 5 次就等这一串点击停手
+        /// （间隔超过 <see cref="StickerClickChainWindow"/> 没有再来点）后只播一次招手。
+        /// 连点途中不反复重播招手，避免每次点击都跳回初始帧。
+        /// </summary>
         private void OnStickerClicked()
         {
             if (_stickerEl == null || ReduceMotion) return;
-            if (_stickerFaintState != StickerFaintState.Off) return;  // 晕倒动画优先，期间不计数
+            if (_stickerFaintState != StickerFaintState.Off) return;  // 晕倒期间不响应点击
 
-            var now = Time.unscaledTime;
-            _stickerClickCount = now - _stickerLastClickTime <= StickerClickChainWindow
-                ? _stickerClickCount + 1
-                : 1;
-            _stickerLastClickTime = now;
+            _stickerClickCount++;
 
             if (_stickerClickCount >= StickerFaintClickCount)
             {
+                _stickerClickTimer?.Pause();
+                _stickerClickTimer = null;
                 _stickerClickCount = 0;
-                _stickerLastClickTime = -999f;
+                StopStickerWave();          // 停掉之前残留的招手，晕倒开场时姿势干净
                 PlayStickerFaintOnce();
                 return;
             }
+
+            // 计数中保持静止立绘，不播招手
+            StopStickerWave();
+            _stickerClickTimer?.Pause();
+            _stickerClickTimer = _root.schedule.Execute(FinishClickBatch);
+            _stickerClickTimer.ExecuteLater(Mathf.RoundToInt(StickerClickChainWindow * 1000f));
+        }
+
+        /// <summary>连点窗口结束（用户停手且没攒满 5 次）：统一播一次招手。</summary>
+        private void FinishClickBatch()
+        {
+            _stickerClickCount = 0;
+            _stickerClickTimer = null;
+            if (_stickerEl == null || ReduceMotion) return;
+            if (_stickerFaintState != StickerFaintState.Off) return;
 
             PlayStickerWave();
         }
