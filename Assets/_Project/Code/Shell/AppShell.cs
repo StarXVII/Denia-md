@@ -468,6 +468,7 @@ namespace DeniaMd.Shell
 
             SkinBinder.Bind(_root, T);
             ApplyStickerIdle();
+            _root.schedule.Execute(PreWarmStickerGroups).ExecuteLater(1800);
             ApplyWindowBackgroundOverride();
             _findBar?.Bind(T.BgCover, ColorUtil.WithAlpha(T.InkDark, 0.82f),
                 ColorUtil.WithAlpha(T.InkDark, 0.18f), T.Caption, T.StrokeHair);
@@ -4062,14 +4063,46 @@ namespace DeniaMd.Shell
         private VisualElement _stickerEl;
         private Texture2D _stickerIdleTexture;
         private bool _stickerIdleResolved;
-        private Texture2D[] _stickerWaveFrames;
+
+        // ---- 立绘序列帧：源文件是原尺寸 WebP（full_q95），解码放到后台线程 ----
+        // Unity 原生 LoadImage 不支持 WebP，统一走 WebPDecoder（libwebp）。
+        // 原始 1512×2688 直接展开成贴图一张要 16MB（132 帧约 2GB），这里解码后缩到高 768（432×768，
+        // 显示宽只有 130px，仍有 2.4 倍超采样），并且全程只复用 1 张纹理对象往里灌像素。
+        private const string StickerWebPDir = "UI/sticker_webp/";
+        private const int StickerFrameMaxHeight = 768;
+
+        private sealed class StickerFrame
+        {
+            public int Width;
+            public int Height;
+            public byte[] Rgba;              // 已翻转成 Unity 自底向上行序
+            public Texture2D LegacyTexture;  // 非 WebP 兜底时直接持有旧贴图
+        }
+
+        // 进程级缓存：换肤重建 UI 不重新解码；静态缓存不占 GPU
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, StickerFrame[]>
+            WebPGroupCache = new System.Collections.Concurrent.ConcurrentDictionary<string, StickerFrame[]>(
+                StringComparer.OrdinalIgnoreCase);
+
+        private readonly Dictionary<string, System.Threading.Tasks.Task<StickerFrame[]>> _webPGroupTasks =
+            new Dictionary<string, System.Threading.Tasks.Task<StickerFrame[]>>(StringComparer.OrdinalIgnoreCase);
+
+        private IVisualElementScheduledItem _webPLoadWatch;
+        private static bool _stickerWebPPreWarmed;
+        private bool _waveStartPending;
+        private bool _faintStartPending;
+        private bool _faintPendingInitialStop;
+        private Texture2D _stickerCurrentTexture;   // 当前铺在贴纸上的贴图，避免每帧重复写样式
+
+        private Texture2D _stickerAnimTexture;       // 播放全程复用的唯一纹理对象
+        private StickerFrame[] _stickerWaveFrames;
         private int _stickerWaveFrame;
         private bool _stickerWaveReversing;
         private float _stickerWaveElapsed;
         private IVisualElementScheduledItem _stickerWaveTick;
         private int _stickerClickCount;
         private float _stickerLastClickTime = -999f;
-        private Texture2D[] _stickerFaintFrames;
+        private StickerFrame[] _stickerFaintFrames;
         private StickerFaintState _stickerFaintState = StickerFaintState.Off;
         private int _stickerFaintFrame;
         private int _stickerFaintDir = 1;
@@ -4108,11 +4141,26 @@ namespace DeniaMd.Shell
             return wrap;
         }
 
-        /// <summary>静止立绘只读第 1 帧；其余帧等用户点击后再加载，避免拖慢启动。</summary>
+        /// <summary>静止立绘读招手序列第 1 帧（WebP 只解一张，毫秒级）；解码器不可用时退回旧 PNG / 皮肤立绘。</summary>
         private Texture2D StickerIdleTexture()
         {
             if (_stickerIdleResolved) return _stickerIdleTexture;
             _stickerIdleResolved = true;
+
+            if (WebPDecoder.IsSupported)
+            {
+                var bytes = WebPDecoder.LoadWebPBytes(StickerWebPDir + "wave_01");
+                if (bytes != null && WebPDecoder.DecodeForTexture(bytes, StickerFrameMaxHeight,
+                        out var w, out var h, out var rgba))
+                {
+                    var tex = WebPDecoder.CreateTexture(w, h);
+                    WebPDecoder.Upload(tex, rgba);
+                    _stickerIdleTexture = tex;
+                    SecureLog.Info($"[Sticker] WebP idle 已就绪（libwebp {WebPDecoder.VersionText}，{w}x{h}）");
+                    return _stickerIdleTexture;
+                }
+            }
+
             _stickerIdleTexture = Resources.Load<Texture2D>(StickerWaveResourcePrefix + "01");
             return _stickerIdleTexture;
         }
@@ -4122,8 +4170,11 @@ namespace DeniaMd.Shell
         {
             if (_stickerEl == null) return;
             var idle = StickerIdleTexture() ?? T.Sticker;
-            if (idle != null)
+            if (idle != null && !ReferenceEquals(_stickerCurrentTexture, idle))
+            {
                 _stickerEl.style.backgroundImage = new StyleBackground(Background.FromTexture2D(idle));
+                _stickerCurrentTexture = idle;
+            }
         }
 
         /// <summary>点击贴纸：连点达到次数触发完整晕倒动画，否则播放招手动画。</summary>
@@ -4164,7 +4215,14 @@ namespace DeniaMd.Shell
             if (_stickerFaintState != StickerFaintState.Off) return;  // 晕倒动画优先
 
             var frames = EnsureStickerWaveFrames();
+            if (frames == null)
+            {
+                // 后台还在解码：登记待播请求，解码完成后自动开播
+                _waveStartPending = true;
+                return;
+            }
             if (frames.Length == 0) return;
+            _waveStartPending = false;
 
             _stickerWaveFrame = 0;
             _stickerWaveReversing = false;
@@ -4177,29 +4235,18 @@ namespace DeniaMd.Shell
                 _stickerWaveTick.Resume();
         }
 
-        /// <summary>第一次点击时才加载整套动画帧，第 1 帧复用启动时已读的 idle 贴图。</summary>
-        private Texture2D[] EnsureStickerWaveFrames()
+        /// <summary>加载招手帧组；未就绪时已在后台开解并返回 null（主线程不阻塞）。</summary>
+        private StickerFrame[] EnsureStickerWaveFrames()
         {
             if (_stickerWaveFrames != null) return _stickerWaveFrames;
-
-            var idle = StickerIdleTexture();
-            if (idle == null)
+            if (WebPGroupCache.TryGetValue("wave", out var cached))
             {
-                _stickerWaveFrames = Array.Empty<Texture2D>();
-                return _stickerWaveFrames;
+                _stickerWaveFrames = cached;
+                return cached;
             }
 
-            // 按编号连续探测，之后增删帧只需要改资源文件，不用回来改常量
-            var frames = new List<Texture2D> { idle };
-            for (var i = 2; i <= StickerWaveMaxFrames; i++)
-            {
-                var tex = Resources.Load<Texture2D>(StickerWaveResourcePrefix + i.ToString("00"));
-                if (tex == null) break;
-                frames.Add(tex);
-            }
-
-            _stickerWaveFrames = frames.ToArray();
-            return _stickerWaveFrames;
+            StartGroupDecode("wave", StickerWaveMaxFrames);
+            return null;
         }
 
         private void StickerWaveTick()
@@ -4239,10 +4286,41 @@ namespace DeniaMd.Shell
             }
         }
 
-        private void ApplyStickerFrame(Texture2D frame)
+        private void ApplyStickerFrame(StickerFrame frame)
         {
             if (_stickerEl == null || frame == null) return;
-            _stickerEl.style.backgroundImage = new StyleBackground(Background.FromTexture2D(frame));
+
+            if (frame.LegacyTexture != null)
+            {
+                if (!ReferenceEquals(_stickerCurrentTexture, frame.LegacyTexture))
+                {
+                    _stickerEl.style.backgroundImage =
+                        new StyleBackground(Background.FromTexture2D(frame.LegacyTexture));
+                    _stickerCurrentTexture = frame.LegacyTexture;
+                }
+                return;
+            }
+
+            if (_stickerAnimTexture == null ||
+                _stickerAnimTexture.width != frame.Width || _stickerAnimTexture.height != frame.Height)
+            {
+                if (_stickerAnimTexture != null) DestroyTextureSafe(_stickerAnimTexture);
+                _stickerAnimTexture = WebPDecoder.CreateTexture(frame.Width, frame.Height);
+            }
+
+            WebPDecoder.Upload(_stickerAnimTexture, frame.Rgba);
+            if (!ReferenceEquals(_stickerCurrentTexture, _stickerAnimTexture))
+            {
+                _stickerEl.style.backgroundImage =
+                    new StyleBackground(Background.FromTexture2D(_stickerAnimTexture));
+                _stickerCurrentTexture = _stickerAnimTexture;
+            }
+        }
+
+        private static void DestroyTextureSafe(Texture2D tex)
+        {
+            if (tex == null) return;
+            UnityEngine.Object.Destroy(tex);
         }
 
         private void StopStickerWave()
@@ -4266,8 +4344,9 @@ namespace DeniaMd.Shell
             {
                 OnFastFlipStarted();
             }
-            else if (_stickerFaintState != StickerFaintState.Off)
+            else
             {
+                // 也覆盖「还在后台解码、尚未开播」的窗口，解完就会直接收尾
                 _stickerFaintStopRequested = true;
             }
         }
@@ -4289,12 +4368,23 @@ namespace DeniaMd.Shell
 
         private void StartStickerFaint(bool stopRequested = false)
         {
+            if (_stickerEl == null || ReduceMotion) return;
+
             var frames = EnsureStickerFaintFrames();
+            if (frames == null)
+            {
+                // 解码中：只记一次待播标记，不反复重置「用户是否已松开翻阅」的最新状态
+                _faintStartPending = true;
+                _faintPendingInitialStop = _faintPendingInitialStop || stopRequested;
+                return;
+            }
             if (frames.Length == 0) return;
+            _faintStartPending = false;
 
             StopStickerWave();  // 招手动画让位
             _stickerFaintState = StickerFaintState.Intro;
-            _stickerFaintStopRequested = stopRequested;
+            _stickerFaintStopRequested = stopRequested || _faintPendingInitialStop;
+            _faintPendingInitialStop = false;
             _stickerFaintDir = 1;
             _stickerFaintFrame = 0;
             _stickerFaintElapsed = 0f;
@@ -4306,21 +4396,170 @@ namespace DeniaMd.Shell
                 _stickerFaintTick.Resume();
         }
 
-        /// <summary>第一次触发时才加载整套晕倒帧，不在启动时预载。</summary>
-        private Texture2D[] EnsureStickerFaintFrames()
+        /// <summary>加载晕倒帧组；未就绪时已在后台开解并返回 null（主线程不阻塞）。</summary>
+        private StickerFrame[] EnsureStickerFaintFrames()
         {
             if (_stickerFaintFrames != null) return _stickerFaintFrames;
-
-            var frames = new List<Texture2D>();
-            for (var i = 1; i <= StickerFaintMaxFrames; i++)
+            if (WebPGroupCache.TryGetValue("faint", out var cached))
             {
-                var tex = Resources.Load<Texture2D>(StickerFaintResourcePrefix + i.ToString("00"));
+                _stickerFaintFrames = cached;
+                return cached;
+            }
+
+            StartGroupDecode("faint", StickerFaintMaxFrames);
+            return null;
+        }
+
+        /// <summary>
+        /// 主线程只负责按名字取 TextAsset 字节引用，真正的 libwebp 解码与缩放放到后台线程并行跑。
+        /// 若平台没有 libwebp 或没有 WebP 资源，直接退回旧 PNG / 空组，不让立绘空白。
+        /// </summary>
+        private void StartGroupDecode(string kind, int maxFrames)
+        {
+            if (_webPGroupTasks.ContainsKey(kind)) return;
+
+            if (!WebPDecoder.IsSupported)
+            {
+                var legacy = LoadLegacyFrames(kind, maxFrames);
+                WebPGroupCache[kind] = legacy;
+                if (kind == "wave") _stickerWaveFrames = legacy; else _stickerFaintFrames = legacy;
+                return;
+            }
+
+            // 先按编号探测资源（文件名是 wave_01.webp.bytes → TextAsset 名是 wave_01.webp）
+            var webps = new List<byte[]>();
+            for (var i = 1; i <= maxFrames; i++)
+            {
+                var asset = Resources.Load<TextAsset>(
+                    StickerWebPDir + kind + "_" + i.ToString("00") + ".webp");
+                if (asset == null) break;
+                webps.Add(asset.bytes);
+            }
+
+            if (webps.Count == 0)
+            {
+                var legacy = LoadLegacyFrames(kind, maxFrames);
+                WebPGroupCache[kind] = legacy;
+                if (kind == "wave") _stickerWaveFrames = legacy; else _stickerFaintFrames = legacy;
+                return;
+            }
+
+            var task = System.Threading.Tasks.Task.Run(() =>
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var frames = new StickerFrame[webps.Count];
+                System.Threading.Tasks.Parallel.For(0, webps.Count,
+                    new System.Threading.Tasks.ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = Math.Max(2, Math.Min(8, Environment.ProcessorCount / 2)),
+                    },
+                    idx =>
+                    {
+                        if (WebPDecoder.DecodeForTexture(webps[idx], StickerFrameMaxHeight,
+                                out var w, out var h, out var rgba))
+                        {
+                            frames[idx] = new StickerFrame { Width = w, Height = h, Rgba = rgba };
+                        }
+                    });
+                sw.Stop();
+
+                // 清掉原始 WebP 字节引用，让这一份临时内存尽早回收
+                for (var i = 0; i < webps.Count; i++) webps[i] = null;
+
+                // 若有某帧解码失败，用上一帧顶替，不留 null 洞
+                StickerFrame lastGood = null;
+                for (var i = 0; i < frames.Length; i++)
+                {
+                    if (frames[i] != null) lastGood = frames[i];
+                    else frames[i] = lastGood;
+                }
+                return frames;
+            });
+
+            _webPGroupTasks[kind] = task;
+            EnsureLoadWatchRunning();
+        }
+
+        private static StickerFrame[] LoadLegacyFrames(string kind, int maxFrames)
+        {
+            var prefix = kind == "wave" ? StickerWaveResourcePrefix : StickerFaintResourcePrefix;
+            var frames = new List<Texture2D>();
+            for (var i = 1; i <= maxFrames; i++)
+            {
+                var tex = Resources.Load<Texture2D>(prefix + i.ToString("00"));
                 if (tex == null) break;
                 frames.Add(tex);
             }
+            var result = new StickerFrame[frames.Count];
+            for (var i = 0; i < result.Length; i++)
+                result[i] = new StickerFrame { Width = frames[i].width, Height = frames[i].height, LegacyTexture = frames[i] };
+            return result;
+        }
 
-            _stickerFaintFrames = frames.ToArray();
-            return _stickerFaintFrames;
+        private void EnsureLoadWatchRunning()
+        {
+            if (_webPLoadWatch == null)
+                _webPLoadWatch = _root.schedule.Execute(PollGroupLoads).Every(60);
+            else
+                _webPLoadWatch.Resume();
+        }
+
+        private void PollGroupLoads()
+        {
+            if (_webPGroupTasks.Count == 0)
+            {
+                _webPLoadWatch?.Pause();
+                return;
+            }
+
+            var doneKeys = new List<string>();
+            foreach (var kv in _webPGroupTasks)
+                if (kv.Value.IsCompleted) doneKeys.Add(kv.Key);
+
+            foreach (var key in doneKeys)
+            {
+                var task = _webPGroupTasks[key];
+                _webPGroupTasks.Remove(key);
+
+                if (task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && task.Result != null)
+                    WebPGroupCache[key] = task.Result;
+                else
+                    SecureLog.Warn($"[Sticker] {key} 序列帧解码异常: " + task.Exception);
+
+                if (!WebPGroupCache.TryGetValue(key, out var frames)) continue;
+
+                if (key == "wave")
+                {
+                    _stickerWaveFrames = frames;
+                    SecureLog.Info($"[Sticker] wave 序列帧就绪（{frames.Length} 帧）");
+                    if (_waveStartPending)
+                    {
+                        _waveStartPending = false;
+                        PlayStickerWave();
+                    }
+                }
+                else if (key == "faint")
+                {
+                    _stickerFaintFrames = frames;
+                    SecureLog.Info($"[Sticker] faint 序列帧就绪（{frames.Length} 帧）");
+                    if (_faintStartPending)
+                    {
+                        _faintStartPending = false;
+                        if (_stickerEl != null && !ReduceMotion)
+                            StartStickerFaint(_faintPendingInitialStop || _stickerFaintStopRequested);
+                        _faintPendingInitialStop = false;
+                    }
+                }
+            }
+        }
+
+        /// <summary>启动空闲期（1.8s 后）后台预热两组序列帧，用户第一次点/翻阅时就已经解好。</summary>
+        private void PreWarmStickerGroups()
+        {
+            if (_stickerWebPPreWarmed || !WebPDecoder.IsSupported) return;
+            _stickerWebPPreWarmed = true;
+            EnsureStickerWaveFrames();
+            EnsureStickerFaintFrames();
         }
 
         private void StickerFaintTick()

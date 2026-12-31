@@ -84,3 +84,8 @@ appsettings.*.local.json
 /Art/shot-*.png
 /Art/crop-*.png
 /Art/*.log
+
+# .NET 编译输出与 Unity 原生构建临时目录（dotnet/ 下目前只有 bin/obj，没有源码）
+bin/
+obj/
+/.utmp/
