@@ -6296,6 +6296,19 @@ namespace DeniaMd.Shell
                         ToggleBar(_rightBar);
                         evt.StopPropagation();
                         break;
+                    case KeyCode.C:
+                        // 焦点在文本框里时归文本框自己（原生 Ctrl+C 复制它的选区）；
+                        // 阅读/分栏预览的选区是自绘的、没有 TextField 选区，得我们把拼好的文本写进剪贴板
+                        if (IsTextFieldFocused()) return;
+
+                        if (TryGetPreviewSelection(out var previewSelection))
+                        {
+                            GUIUtility.systemCopyBuffer = previewSelection;
+                            ClosePreviewContextMenu();
+                            Notify("已复制");
+                            evt.StopPropagation();
+                        }
+                        break;
                     case KeyCode.F:
                         OpenFind();
                         evt.StopPropagation();
@@ -6307,6 +6320,15 @@ namespace DeniaMd.Shell
                         break;
                 }
             }, TrickleDown.TrickleDown);
+        }
+
+        /// <summary>当前焦点是否落在任意文本输入框里（正文编辑器、查找框、搜索框等）。</summary>
+        private bool IsTextFieldFocused()
+        {
+            var focused = _root?.panel?.focusController?.focusedElement as VisualElement;
+            for (var e = focused; e != null; e = e.parent)
+                if (e is TextField) return true;
+            return false;
         }
 
         private void ShowModePlaceholder()
@@ -6918,7 +6940,6 @@ namespace DeniaMd.Shell
             if (show && _narrow && bar == _leftBar) bar.BringToFront();
         }
 
-
         private void Notify(string message)
         {
             if (_statusInfo != null) _statusInfo.text = message;
@@ -6959,6 +6980,10 @@ namespace DeniaMd.Shell
             foreach (var label in _rendered.Root.Query<Label>().Build())
             {
                 label.selection.isSelectable = false;
+                // 代码块左上角的语言名（csharp 之类）只是标签不是正文，
+                // 进了可选列表会把跨块选择的文本塞一行语言名进去
+                if (label.ClassListContains("mm-md-pre__lang")) continue;
+
                 _selectableLabels.Add(label);
                 var plain = ParsePreviewLinks(label.text ?? string.Empty, out var links);
                 _plainTexts[label] = plain;
@@ -7617,7 +7642,13 @@ namespace DeniaMd.Shell
             _root.UnregisterCallback<PointerDownEvent>(DismissPreviewContextMenu, TrickleDown.TrickleDown);
         }
 
-        /// <summary>把选择模型拼成纯文本（零宽断字符剔除）。</summary>
+        /// <summary>
+        /// 把选择模型拼成纯文本。
+        /// <para>
+        /// 渲染时含行内代码/高亮的段落会被拆成一排 <c>mm-md-run</c> Label（连单个空格也是独立 run），
+        /// 只有跨「块」才该换行；块内的 run 要原样拼回去，否则复制一句话会变成好几行、还夹空行。
+        /// </para>
+        /// </summary>
         private bool TryGetPreviewSelection(out string text)
         {
             text = null;
@@ -7626,12 +7657,14 @@ namespace DeniaMd.Shell
             var sb = new StringBuilder();
             for (var i = from; i <= to; i++)
             {
-                if (!_plainTexts.TryGetValue(_selectableLabels[i], out var plain)) continue;
+                if (_plainTexts.TryGetValue(_selectableLabels[i], out var plain))
+                {
+                    var s = i == from ? Mathf.Clamp(fromIdx, 0, plain.Length) : 0;
+                    var e = i == to ? Mathf.Clamp(toIdx, 0, plain.Length) : plain.Length;
+                    if (e > s) sb.Append(plain, s, e - s);
+                }
 
-                var s = i == from ? Mathf.Clamp(fromIdx, 0, plain.Length) : 0;
-                var e = i == to ? Mathf.Clamp(toIdx, 0, plain.Length) : plain.Length;
-                if (e > s) sb.Append(plain, s, e - s);
-                if (i < to) sb.Append('\n');
+                if (i < to) sb.Append(SeparatorBetweenLabels(_selectableLabels[i], _selectableLabels[i + 1]));
             }
 
             var result = sb.ToString().Replace("\u200B", string.Empty);
@@ -7640,6 +7673,66 @@ namespace DeniaMd.Shell
             text = result;
             return true;
         }
+
+        /// <summary>从 <paramref name="start"/> 往上走能否到达 <paramref name="ancestor"/>（不含自身也算）。</summary>
+        private static bool IsUnderElement(VisualElement start, VisualElement ancestor)
+        {
+            if (ancestor == null) return false;
+            for (var e = start; e != null; e = e.parent)
+                if (e == ancestor) return true;
+            return false;
+        }
+
+        /// <summary>表格里的「单元格 + 所在行」：单元格带 mm-md-td / mm-md-th 类，可能是 Label 也可能是 run 容器。</summary>
+        private static VisualElement TableCellOf(Label label, out VisualElement rowElement)
+        {
+            rowElement = null;
+            for (VisualElement e = label; e != null; e = e.parent)
+            {
+                if (!e.ClassListContains("mm-md-td") && !e.ClassListContains("mm-md-th")) continue;
+
+                var row = e.parent;
+                if (row == null || row.ClassListContains("mm-md-table")) return null;   // 保险：父级该是行
+
+                // 真正的表格行里会有 ≥1 个兄弟单元格；单单元格的行也接受
+                rowElement = row;
+                return e;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 相邻两个选中标签之间该插什么分隔符。
+        /// 行内 run 之间直接拼；列表序号与正文之间补空格；表格同一行不同列之间用制表符；其余块级之间换行。
+        /// </summary>
+        private static string SeparatorBetweenLabels(Label a, Label b)
+        {
+            // 1) 同一段被拆开的行内片段（文字、空格、代码片、高亮片）：它们本来就是连续的一串文字
+            if (a.ClassListContains("mm-md-run") && b.ClassListContains("mm-md-run") &&
+                a.parent != null && a.parent == b.parent)
+                return string.Empty;
+
+            // 2) 有序列表的「1.」序号 Label：与正文在同一个条目行时补一个空格，跨条目才换行
+            if (a.ClassListContains("mm-md-li__num") && IsUnderElement(b, a.parent))
+                return " ";
+
+            // 3) 表格：同一行内不同单元格用 Tab 分隔（粘进表格/Excel 仍是一行多列），跨行换行
+            var cellA = TableCellOf(a, out var rowA);
+            var cellB = TableCellOf(b, out var rowB);
+            if (cellA != null && rowA != null && rowA == rowB)
+                return ReferenceEquals(cellA, cellB) ? string.Empty : "\t";
+
+            // 4) 标题文字与标题里的代码徽记在同一标题行里：补一个空格
+            if (IsHeadingLabel(a) && IsHeadingLabel(b) && IsUnderElement(b, a.parent))
+                return " ";
+
+            return "\n";
+        }
+
+        private static bool IsHeadingLabel(VisualElement e) =>
+            e != null && (e.ClassListContains("mm-md-badge") || e.ClassListContains("mm-md-h1") ||
+                          e.ClassListContains("mm-md-h2") || e.ClassListContains("mm-md-h3") ||
+                          e.ClassListContains("mm-md-h4"));
 
         private void CopyPreviewSelection(string text)
         {
